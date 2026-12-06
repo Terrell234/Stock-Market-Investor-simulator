@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Obsidian Wealth | Investor Workspace",
-  description: "Explore stock picks, analyze prices, save watchlist alerts, and practice with a virtual portfolio.",
+  title: "Obsidian Wealth | Stock Market Analysis",
+  description: "Explore Yahoo Finance quotes, analyze historical stock trends, and review transparent future-return scenarios.",
 };
 
 export default function RootLayout({

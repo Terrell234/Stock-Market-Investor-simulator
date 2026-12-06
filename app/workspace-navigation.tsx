@@ -1,13 +1,13 @@
 import Link from "next/link";
 
-export type WorkspaceTab = "picks" | "analysis" | "watchlist" | "simulator" | "portfolios";
+export type WorkspaceTab = "picks" | "analysis" | "watchlist" | "outlook" | "themes";
 
 const tabs: { href: string; key: WorkspaceTab; label: string; icon: string }[] = [
   { href: "/", key: "picks", label: "Picks", icon: "✦" },
   { href: "/analysis", key: "analysis", label: "Analysis", icon: "⌁" },
   { href: "/watchlist", key: "watchlist", label: "Watchlist", icon: "☆" },
-  { href: "/simulator", key: "simulator", label: "Simulator", icon: "∑" },
-  { href: "/portfolios", key: "portfolios", label: "Portfolios", icon: "◈" },
+  { href: "/outlook", key: "outlook", label: "Outlook", icon: "↗" },
+  { href: "/portfolios", key: "themes", label: "Themes", icon: "◈" },
 ];
 
 export function WorkspaceNavigation({
