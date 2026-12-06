@@ -1,11 +1,5 @@
+import { MarketDashboard } from "./market-dashboard";
+
 export default function Home() {
-  return (
-    <main className="simulator-shell">
-      <iframe
-        className="simulator-frame"
-        src="/simulator.html"
-        title="Obsidian Wealth investment simulator"
-      />
-    </main>
-  );
+  return <MarketDashboard page="picks" />;
 }
