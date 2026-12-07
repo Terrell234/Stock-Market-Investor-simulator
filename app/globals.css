@@ -1173,6 +1173,57 @@ body {
   transition: color .15s, background .15s;
 }
 
+.workspace-auth {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-auth-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 140px;
+  overflow: hidden;
+  color: #aab6c5;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #4edea3;
+}
+
+.auth-action {
+  cursor: pointer;
+}
+
+.auth-feedback {
+  max-width: 240px;
+  color: #d3a76a;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.auth-action:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.auth-unavailable {
+  color: #d3a76a;
+}
+
+.auth-loading {
+  width: 65px;
+  height: 26px;
+}
+
 .header-action:hover {
   background: rgba(255, 255, 255, .05);
   color: #f8fafc;
@@ -1676,6 +1727,10 @@ body {
     min-height: 31px;
     padding: 0 8px;
     font-size: 9px;
+  }
+
+  .workspace-auth-status {
+    display: none;
   }
 
   .feature-tabs {

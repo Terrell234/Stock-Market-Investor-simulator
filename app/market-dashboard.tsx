@@ -325,9 +325,11 @@ function subscribeToStore(listener: () => void) {
     storeListeners.forEach((notify) => notify());
   };
   window.addEventListener("storage", onStorage);
+  window.addEventListener("workspace-state-hydrated", onStorage);
   return () => {
     storeListeners.delete(listener);
     window.removeEventListener("storage", onStorage);
+    window.removeEventListener("workspace-state-hydrated", onStorage);
   };
 }
 
@@ -342,6 +344,7 @@ function saveStoreState(nextState: SavedState) {
       error: "Saved data could not be stored. Your changes will last for this session only.",
     };
   }
+  window.dispatchEvent(new CustomEvent("workspace-state-change", { detail: nextState }));
   storeListeners.forEach((notify) => notify());
 }
 

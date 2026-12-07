@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WorkspaceAuth } from "./workspace-auth";
 
 export type WorkspaceTab = "picks" | "analysis" | "watchlist" | "outlook" | "themes";
 
@@ -38,6 +39,7 @@ export function WorkspaceNavigation({
           <Link className="header-action notification-action" href="/watchlist" aria-label={`Price alerts, ${alertCount} active`}>
             Alerts{alertCount > 0 && <span className="notification-count">{alertCount}</span>}
           </Link>
+          <WorkspaceAuth />
         </div>
       </header>
       <nav className="feature-tabs" aria-label="Workspace sections">

@@ -2,15 +2,27 @@
 
 Obsidian Wealth is a Next.js stock-market research workspace with Yahoo Finance quotes, searchable equities, company analysis, a saved watchlist, market themes, and historical-trend outlook scenarios.
 
-The Picks, Analysis, Watchlist, and Themes screens request quote prices, daily changes, and historical trends from Yahoo Finance. The Picks screen compares five-year annualized returns for eight featured companies and shows volatility and month-end sampled drawdown. It highlights the highest past return in that group—not the “best” stock to buy or a forecast. Search by company name or ticker to find equities beyond the featured list. The Outlook page estimates potential values for 1, 3, and 5 years using the selected stock's five-year annualized historical return. Its conservative and upside scenarios subtract or add one annualized standard deviation of monthly historical returns. These are simple extrapolations—not analyst forecasts, guarantees, or recommendations. Yahoo search is not an exhaustive or supported public catalog; coverage depends on Yahoo Finance. Discovered symbols are validated server-side before quote requests. Yahoo's endpoints are unofficial; quotes may be delayed or rate-limited, and clearly identified sample prices may appear for featured stocks when data is unavailable. Historical drawdown is calculated from monthly observations and may miss intramonth declines. Research themes are editorial starting points, not investment recommendations. Watchlists, discovered symbols, and price alerts are stored in the browser; alerts are checked while the app is open but do not send push notifications. The workspace can export a JSON snapshot locally. It does not place brokerage orders. Supabase clients are available for a future database integration, but no database schema is configured.
+The Picks, Analysis, Watchlist, and Themes screens request quote prices, daily changes, and historical trends from Yahoo Finance. The Picks screen compares five-year annualized returns for featured companies and shows volatility and month-end sampled drawdown. Search by company name or ticker to find equities beyond the featured list. The Outlook page estimates potential values for 1, 3, and 5 years using the selected stock's five-year annualized historical return. Its conservative and upside scenarios subtract or add one annualized standard deviation of monthly historical returns. These are simple extrapolations—not analyst forecasts, guarantees, or recommendations. Yahoo search is not an exhaustive or supported public catalog; coverage depends on Yahoo Finance. Discovered symbols are validated server-side before quote requests. Yahoo's endpoints are unofficial; quotes may be delayed or rate-limited, and clearly identified sample prices may appear for featured stocks when data is unavailable. Historical drawdown is calculated from monthly observations and may miss intramonth declines. Research themes are editorial starting points, not investment recommendations. Watchlists, discovered symbols, and price alerts work locally without an account; with Google sign-in, they are synchronized to the user's Supabase account. Alerts are checked while the app is open but do not send push notifications. The workspace can export a JSON snapshot locally. It does not place brokerage orders.
 
 ## Local Development
 
 Requirements: Node.js 20.9 or later and npm.
 
 1. Install dependencies with `npm install`.
-2. To use the optional Supabase clients, copy `.env.example` to `.env.local` and add the Supabase project URL and publishable (or legacy anon) key. The app does not require Supabase credentials to run or to retrieve Yahoo Finance quotes.
+2. Copy `.env.example` to `.env.local` and add the Supabase project URL and publishable (or legacy anon) key. The app can still display market research without Supabase; sign-in and cloud saves require it.
 3. Start the development server with `npm run dev` and open `http://localhost:3000`.
+
+## Google Sign-In and Cloud Saves
+
+Google sign-in uses the user's Google identity; it does not request access to their Gmail inbox.
+
+1. In Google Cloud Console, create an OAuth client ID for a web application and add Supabase's Google callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized redirect URI.
+2. In Supabase, enable **Google** under **Authentication → Providers** and enter the Google OAuth client ID and secret.
+3. Add `http://localhost:3000/auth/callback` to Supabase's allowed redirect URLs. Add your production app callback URL when deploying, and set the production Site URL in Supabase.
+4. Apply `supabase/migrations/20261206000000_user_progress.sql` to the Supabase project. It creates the progress table and row-level security policies so each account can only access its own data.
+5. Start or restart the app. Use **Sign in with Google** in the top navigation. Existing browser progress is uploaded on the first sign-in; subsequent updates sync automatically and are restored on later sign-ins.
+
+Do not disable row-level security or expose a Supabase service-role key in the browser.
 
 Routes: `/` for Picks, `/analysis` for company analysis, `/watchlist` for saved symbols and price alerts, `/outlook` for historical-trend projections, `/portfolios` for market themes, and `/data-sources` for Yahoo Finance connection details. The former `/simulator` route redirects to `/outlook`. The Supabase browser and server clients are available in `lib/supabase/client.ts` and `lib/supabase/server.ts`. Session cookies are refreshed by `proxy.ts`.
 
