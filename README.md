@@ -12,15 +12,16 @@ Requirements: Node.js 20.9 or later and npm.
 2. Copy `.env.example` to `.env.local` and add the Supabase project URL and publishable (or legacy anon) key. The app can still display market research without Supabase; sign-in and cloud saves require it.
 3. Start the development server with `npm run dev` and open `http://localhost:3000`.
 
-## Google Sign-In and Cloud Saves
+## Sign-In and Cloud Saves
 
-Google sign-in uses the user's Google identity; it does not request access to their Gmail inbox.
+Users can sign in with Google or create an account with an email address and password through Supabase Auth. Google sign-in uses the user's Google identity; it does not request access to their Gmail inbox.
 
 1. In Google Cloud Console, create an OAuth client ID for a web application and add Supabase's Google callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized redirect URI.
 2. In Supabase, enable **Google** under **Authentication → Providers** and enter the Google OAuth client ID and secret.
-3. Add `http://localhost:3000/auth/callback` to Supabase's allowed redirect URLs. Add your production app callback URL when deploying, and set the production Site URL in Supabase.
-4. Apply `supabase/migrations/20261206000000_user_progress.sql` to the Supabase project. It creates the progress table and row-level security policies so each account can only access its own data.
-5. Start or restart the app. Use **Sign in with Google** in the top navigation. Existing browser progress is uploaded on the first sign-in; subsequent updates sync automatically and are restored on later sign-ins.
+3. Enable **Email** under **Authentication → Providers**. Configure email confirmation and SMTP in Supabase for production account verification and delivery.
+4. Add `http://localhost:3000/auth/callback` and your production app callback URL to Supabase's allowed redirect URLs, and set the production Site URL in Supabase.
+5. Apply `supabase/migrations/20261206000000_user_progress.sql` to the Supabase project. It creates the progress table and row-level security policies so each account can only access its own data.
+6. Use **Sign in with Google** or **Email** in the app. Email sign-up may require confirming the address before the first sign-in. Existing browser progress is uploaded on the first sign-in; subsequent updates sync automatically and are restored on later sign-ins.
 
 Do not disable row-level security or expose a Supabase service-role key in the browser.
 

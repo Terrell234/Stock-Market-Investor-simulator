@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "../lib/supabase/client";
 
@@ -49,6 +49,13 @@ export function WorkspaceAuth() {
   );
   const [authNotice, setAuthNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
+  const [emailMode, setEmailMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
+  const [emailError, setEmailError] = useState("");
   const callbackError = useSyncExternalStore(
     subscribeToLocationChange,
     hasAuthCallbackError,
@@ -195,6 +202,51 @@ export function WorkspaceAuth() {
     }
   }
 
+  function openEmailDialog() {
+    setEmailMode("sign-in");
+    setEmailNotice("");
+    setEmailError("");
+    setEmailDialogOpen(true);
+  }
+
+  async function submitEmailAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailNotice("");
+    setEmailError("");
+
+    if (emailMode === "sign-up" && password !== confirmPassword) {
+      setEmailError("Passwords do not match.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const result = emailMode === "sign-in"
+        ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        : await supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+          });
+
+      if (result.error) {
+        setEmailError(result.error.message);
+      } else if (emailMode === "sign-up" && !result.data.session) {
+        setEmailNotice("Check your email for a confirmation link to finish creating your account.");
+      } else {
+        setEmailDialogOpen(false);
+        setPassword("");
+        setConfirmPassword("");
+        setAuthNotice("");
+      }
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : "Email authentication could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!ready) return <span className="auth-loading" aria-label="Checking sign-in status" />;
 
   if (!supabaseConfigured) {
@@ -217,11 +269,100 @@ export function WorkspaceAuth() {
       {visibleAuthNotice && <span className="auth-feedback" role="status">{visibleAuthNotice}</span>}
     </div>
   ) : (
-    <>
+    <div className="workspace-auth">
       <button className="header-action auth-action" disabled={busy} onClick={signIn} title={syncMessage || undefined} type="button">
         {busy ? "Connecting…" : "Sign in with Google"}
       </button>
+      <button aria-label="Sign in with email" className="header-action auth-action email-auth-action" disabled={busy} onClick={openEmailDialog} type="button">
+        Email
+      </button>
       {visibleAuthNotice && <span className="auth-feedback" role="status">{visibleAuthNotice}</span>}
-    </>
+      {emailDialogOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) setEmailDialogOpen(false);
+          }}
+        >
+          <section aria-labelledby="email-auth-title" aria-modal="true" className="price-alert-dialog auth-dialog" role="dialog">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">OBSIDIAN BANK ACCOUNT</p>
+                <h2 id="email-auth-title">{emailMode === "sign-in" ? "Sign in with email" : "Create your account"}</h2>
+              </div>
+              <button
+                aria-label="Close email sign-in"
+                className="icon-button"
+                disabled={busy}
+                onClick={() => setEmailDialogOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            <form className="auth-form" onSubmit={submitEmailAuth}>
+              <label className="form-field" htmlFor="auth-email">
+                Email
+                <input
+                  autoComplete="email"
+                  autoFocus
+                  id="auth-email"
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={email}
+                />
+              </label>
+              <label className="form-field" htmlFor="auth-password">
+                Password
+                <input
+                  autoComplete={emailMode === "sign-in" ? "current-password" : "new-password"}
+                  id="auth-password"
+                  minLength={8}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={password}
+                />
+              </label>
+              {emailMode === "sign-up" && (
+                <label className="form-field" htmlFor="auth-confirm-password">
+                  Confirm password
+                  <input
+                    autoComplete="new-password"
+                    id="auth-confirm-password"
+                    minLength={8}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={confirmPassword}
+                  />
+                </label>
+              )}
+              {emailError && <p className="inline-notice" role="alert">{emailError}</p>}
+              {emailNotice && <p className="auth-success" role="status">{emailNotice}</p>}
+              <button className="button-primary dialog-submit" disabled={busy} type="submit">
+                {busy ? "Please wait…" : emailMode === "sign-in" ? "Sign in" : "Create account"}
+              </button>
+            </form>
+            <p className="auth-mode-switch">
+              {emailMode === "sign-in" ? "New here?" : "Already have an account?"}{" "}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setEmailMode(emailMode === "sign-in" ? "sign-up" : "sign-in");
+                  setEmailNotice("");
+                  setEmailError("");
+                  setConfirmPassword("");
+                }}
+                type="button"
+              >
+                {emailMode === "sign-in" ? "Create an account" : "Sign in"}
+              </button>
+            </p>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }
