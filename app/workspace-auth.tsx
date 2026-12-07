@@ -45,7 +45,7 @@ export function WorkspaceAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(!supabaseConfigured);
   const [syncMessage, setSyncMessage] = useState(
-    supabaseConfigured ? "" : "Configure Supabase to enable Google sign-in",
+    supabaseConfigured ? "" : "Configure Supabase to enable email sign-in",
   );
   const [authNotice, setAuthNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,26 +168,6 @@ export function WorkspaceAuth() {
     };
   }, [user]);
 
-  async function signIn() {
-    if (!supabaseConfigured) {
-      setSyncMessage("Configure Supabase to enable Google sign-in");
-      return;
-    }
-    setBusy(true);
-    setAuthNotice("");
-    try {
-      const { error } = await createClient().auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: `${window.location.origin}/auth/callback` },
-      });
-      if (error) setAuthNotice(error.message);
-    } catch (error) {
-      setAuthNotice(error instanceof Error ? error.message : "Google sign-in could not be started.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signOut() {
     if (!supabaseConfigured) return;
     setBusy(true);
@@ -256,7 +236,7 @@ export function WorkspaceAuth() {
   const visibleAuthNotice =
     authNotice ||
     (!user && callbackError
-      ? "Google sign-in could not be completed. Check the OAuth setup and try again."
+      ? "Sign-in could not be completed. Check your email confirmation link and try again."
       : "");
 
   return user ? (
@@ -270,9 +250,6 @@ export function WorkspaceAuth() {
     </div>
   ) : (
     <div className="workspace-auth">
-      <button className="header-action auth-action" disabled={busy} onClick={signIn} title={syncMessage || undefined} type="button">
-        {busy ? "Connecting…" : "Sign in with Google"}
-      </button>
       <button aria-label="Sign in with email" className="header-action auth-action email-auth-action" disabled={busy} onClick={openEmailDialog} type="button">
         Email
       </button>
