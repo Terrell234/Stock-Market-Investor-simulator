@@ -19,8 +19,8 @@ Users can create an account and sign in with an email address and password throu
 1. In Supabase, enable **Email** under **Authentication → Providers** and keep email confirmation enabled.
 2. Configure a custom SMTP provider under **Project Settings → Authentication → SMTP Settings**. Supabase's built-in mailer is for testing only, has a low send limit, and may only deliver to project team addresses.
 3. Set the Supabase **Site URL** to your production app URL and add `http://localhost:3000/auth/callback` plus your production `/auth/callback` URL to the allowed redirect URLs.
-4. Apply `supabase/migrations/20261206000000_user_progress.sql` to the Supabase project. It creates the progress table and row-level security policies so each account can only access its own data.
-5. Choose **Email** in the app to sign in or create an account. Email sign-up requires confirming the address before the first sign-in. Check spam/junk and Supabase Auth logs if a confirmation email does not arrive. Existing browser progress is uploaded on the first sign-in; subsequent updates sync automatically and are restored on later sign-ins.
+4. In the Supabase SQL Editor, run the contents of `supabase/migrations/20261206000000_user_progress.sql`. This creates the progress table and row-level security policies so each account can only access its own data.
+5. Choose **Sign in** in the app to sign in or create an account. Email sign-up requires confirming the address before the first sign-in. Check spam/junk and Supabase Auth logs if a confirmation email does not arrive. Existing browser progress is uploaded on the first sign-in; subsequent updates sync automatically and are restored on later sign-ins.
 
 Do not disable row-level security or expose a Supabase service-role key in the browser.
 

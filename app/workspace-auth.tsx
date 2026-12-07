@@ -245,13 +245,14 @@ export function WorkspaceAuth() {
         <span className="auth-status-dot" />
         <span>{user.email?.split("@")[0] ?? "Signed in"}</span>
       </span>
+      {syncMessage && <span className="auth-sync-status" role="status">{syncMessage}</span>}
       <button className="header-action auth-action" disabled={busy} onClick={signOut} type="button">Sign out</button>
       {visibleAuthNotice && <span className="auth-feedback" role="status">{visibleAuthNotice}</span>}
     </div>
   ) : (
     <div className="workspace-auth">
-      <button aria-label="Sign in with email" className="header-action auth-action email-auth-action" disabled={busy} onClick={openEmailDialog} type="button">
-        Email
+      <button aria-label="Sign in or create an account with email" className="header-action auth-action email-auth-action" disabled={busy} onClick={openEmailDialog} type="button">
+        Sign in
       </button>
       {visibleAuthNotice && <span className="auth-feedback" role="status">{visibleAuthNotice}</span>}
       {emailDialogOpen && (
