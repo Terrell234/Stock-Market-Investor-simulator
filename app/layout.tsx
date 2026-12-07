@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Obsidian Wealth | Stock Market Analysis",
+  title: "Obsidian Bank | Stock Market Analysis",
   description: "Explore Yahoo Finance quotes, analyze historical stock trends, and review transparent future-return scenarios.",
 };
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { WorkspaceNavigation, type WorkspaceTab } from "./workspace-navigation";
 import { YahooStockSearch } from "./yahoo-stock-search";
-import { HistoricalCompanyAnalysis, MarketLeaders } from "./market-insights";
+import { getCompanyProfile, HistoricalCompanyAnalysis, MarketLeaders } from "./market-insights";
 import { isYahooSymbol, type YahooEquitySearchResult } from "../lib/yahoo-finance";
 
 type MarketPage = Exclude<WorkspaceTab, "outlook">;
@@ -221,7 +221,17 @@ const defaultState: SavedState = {
 
 const stateKey = "obsidian-wealth-demo-v1";
 const maxCustomQuoteSymbols = 20;
-const sectors = ["All sectors", "Technology", "Healthcare", "Consumer", "Finance", "Energy", "Industrials", "Other"] as const;
+const sectors = ["All industries", "Technology", "Healthcare", "Consumer", "Finance", "Energy", "Industrials", "Other"] as const;
+
+const industryDescriptions: Record<Exclude<Sector, never>, string> = {
+  Technology: "Software, semiconductor, networking, and digital infrastructure companies.",
+  Healthcare: "Drug makers, medical technology, and healthcare services.",
+  Consumer: "Consumer platforms, retail, and discretionary brands.",
+  Finance: "Banks, payments, insurance, and capital markets businesses.",
+  Energy: "Power generation, renewables, utilities, and energy infrastructure.",
+  Industrials: "Manufacturing, electrical equipment, transport, and infrastructure.",
+  Other: "Additional Yahoo Finance equities without a curated industry classification.",
+};
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 type StoreSnapshot = { raw: string | null; error: string };
 const serverSnapshot: StoreSnapshot = { raw: null, error: "" };
@@ -361,7 +371,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
     ? initialSymbol.toUpperCase()
     : stocks[0].symbol;
   const [selectedSymbol, setSelectedSymbol] = useState(defaultSelectedSymbol);
-  const [sector, setSector] = useState<(typeof sectors)[number]>("All sectors");
+  const [sector, setSector] = useState<(typeof sectors)[number]>("All industries");
   const [search, setSearch] = useState("");
   const [chartRange, setChartRange] = useState<ChartRange>("1mo");
   const storedSnapshot = useSyncExternalStore(subscribeToStore, getStoreSnapshot, () => serverSnapshot);
@@ -494,7 +504,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
   }, [chartRange, page, selectedSymbol]);
 
   const visibleStocks = useMemo(() => currentStocks.filter((stock) => {
-    const matchesSector = sector === "All sectors" || stock.sector === sector;
+    const matchesSector = sector === "All industries" || stock.sector === sector;
     const query = search.trim().toLowerCase();
     return matchesSector && (!query || `${stock.symbol} ${stock.name}`.toLowerCase().includes(query));
   }), [currentStocks, search, sector]);
@@ -609,13 +619,29 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                 placeholder="Search any company or ticker"
                 query={search}
               />
-              <div className="sector-filters" aria-label="Filter by sector">
+              <div className="sector-filters industry-filters" aria-label="Filter by industry">
                 {sectors.map((item) => (
-                  <button aria-pressed={sector === item} className={sector === item ? "selected" : ""} key={item} onClick={() => setSector(item)} type="button">{item}</button>
+                  <button aria-pressed={sector === item} className={sector === item ? "selected" : ""} key={item} onClick={() => setSector(item)} type="button">
+                    {item === "All industries" ? item : item}
+                  </button>
                 ))}
               </div>
-              <div className="stock-list">
-                {visibleStocks.map((stock, index) => (
+              <div className="industry-stock-sections">
+                {(sector === "All industries"
+                  ? sectors.filter((item): item is Exclude<(typeof sectors)[number], "All industries"> => item !== "All industries")
+                  : [sector as Exclude<(typeof sectors)[number], "All industries">]
+                ).map((industry) => {
+                  const industryStocks = visibleStocks.filter((stock) => stock.sector === industry);
+                  if (industryStocks.length === 0) return null;
+                  return (
+                    <section className="industry-stock-section" key={industry}>
+                      <div className="industry-section-heading">
+                        <div><p className="eyebrow">INDUSTRY</p><h3>{industry}</h3></div>
+                        <span>{industryDescriptions[industry]}</span>
+                        <span className="count-chip">{industryStocks.length} companies</span>
+                      </div>
+                      <div className="stock-list">
+                        {industryStocks.map((stock, index) => (
                   <button
                     aria-pressed={selectedSymbol === stock.symbol}
                     className={`stock-row${selectedSymbol === stock.symbol ? " chosen" : ""}`}
@@ -635,9 +661,13 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                     >
                       {quotes[stock.symbol] ? "YAHOO" : stock.discovered ? "LOADING" : "SAMPLE"}
                     </span>
-                  </button>
-                ))}
-                {visibleStocks.length === 0 && <p className="empty-state">No featured companies match this filter. Search Yahoo Finance above to discover a stock.</p>}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+                {visibleStocks.length === 0 && <p className="empty-state">No companies match this industry filter. Search Yahoo Finance above to discover a stock.</p>}
               </div>
               <p className="list-footnote">Quote labels distinguish Yahoo Finance data from illustrative fallback prices. Search for additional Yahoo Finance-listed stocks.</p>
             </div>
@@ -803,7 +833,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
         )}
 
         <footer className="market-footer">
-          <span>OBSIDIAN WEALTH</span>
+          <span>OBSIDIAN BANK</span>
           <span>Yahoo Finance quotes may be delayed. Historical trends and future scenarios are estimates, not investment advice.</span>
         </footer>
       </div>
@@ -917,6 +947,17 @@ function StockDetail({
         <div className="chart-labels"><span>Earlier</span><span>{quoteUpdatedAt ? `Yahoo Finance · ${chartRange}` : "Sample trend"}</span><span>Latest</span></div>
       </div>
       {chartError && <p className="inline-notice" role="status">{chartError}</p>}
+      {getCompanyProfile(stock.symbol) && (() => {
+        const profile = getCompanyProfile(stock.symbol)!;
+        return (
+          <div className="industry-summary">
+            <span>INDUSTRY POSITION</span>
+            <strong>{profile.industry}</strong>
+            <p>{profile.position}</p>
+            <small>Key watch factors: {profile.catalysts}</small>
+          </div>
+        );
+      })()}
       <div className="detail-actions">
         <button className={`button-secondary${watched ? " saved" : ""}`} onClick={() => onToggleWatchlist(stock.symbol)} type="button">
           {watched ? "✓ Saved to watchlist" : "+ Add to watchlist"}

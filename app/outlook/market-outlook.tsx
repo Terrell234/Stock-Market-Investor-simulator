@@ -5,6 +5,7 @@ import { calculateHistoricalOutlook, type HistoricalOutlook as HistoricalOutlook
 import { isYahooSymbol } from "../../lib/yahoo-finance";
 import { WorkspaceNavigation } from "../workspace-navigation";
 import { YahooStockSearch } from "../yahoo-stock-search";
+import { getCompanyProfile } from "../market-insights";
 
 type HistoricalQuote = {
   symbol: string;
@@ -78,9 +79,9 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
       <div className="market-content outlook-content">
         <div className="page-intro">
           <div>
-            <p className="eyebrow">MARKET RESEARCH</p>
+            <p className="eyebrow">MARKET DECISION RESEARCH</p>
             <h1>Stock outlook</h1>
-            <p className="intro-copy">Explore historical-trend scenarios for potential investment returns over the next 1, 3, and 5 years.</p>
+            <p className="intro-copy">Compare live share prices, market performance, risk, industry position, and historical-trend scenarios before investing.</p>
           </div>
           <div className="data-notice"><span>i</span> Estimates only. Past returns do not predict future results.</div>
         </div>
@@ -97,6 +98,13 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
             query={searchQuery}
           />
           <p className="outlook-selected-ticker">Selected ticker <strong>{symbol}</strong></p>
+          {quote && (
+            <div className="research-price-bar">
+              <div><span>CURRENT SHARE PRICE</span><strong>{currency.format(quote.price)}</strong></div>
+              <div><span>QUOTE UPDATE</span><strong>{new Date(quote.updatedAt).toLocaleString()}</strong></div>
+              <a className="button-secondary" href={`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`} rel="noreferrer" target="_blank">View on Yahoo Finance</a>
+            </div>
+          )}
         </section>
 
         {loading && <p className="inline-notice" role="status">Loading five-year Yahoo Finance history for {symbol}…</p>}
@@ -130,6 +138,29 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
                 <small>Observed at monthly intervals; intramonth declines may be larger</small>
               </article>
             </section>
+
+            {(() => {
+              const profile = getCompanyProfile(symbol);
+              if (!profile) return null;
+              const riskLabel = outlook.annualizedVolatility >= 0.35
+                ? "Higher historical risk"
+                : outlook.annualizedVolatility >= 0.22
+                  ? "Moderate historical risk"
+                  : "Lower historical risk";
+              return (
+                <section className="panel company-research-panel">
+                  <div className="panel-heading">
+                    <div><p className="eyebrow">COMPANY &amp; INDUSTRY RESEARCH</p><h2>{symbol} in context</h2></div>
+                    <span className="count-chip">{riskLabel}</span>
+                  </div>
+                  <div className="company-research-grid">
+                    <article><span>INDUSTRY</span><strong>{profile.industry}</strong></article>
+                    <article><span>MARKET POSITION</span><p>{profile.position}</p></article>
+                    <article><span>KEY WATCH FACTORS</span><p>{profile.catalysts}</p></article>
+                  </div>
+                </section>
+              );
+            })()}
 
             <section className="panel outlook-projections">
               <div className="panel-heading">

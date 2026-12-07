@@ -30,8 +30,12 @@ export function WorkspaceNavigation({
     <>
       <header className="market-header workspace-header">
         <Link className="brand" href="/">
-          <span className="brand-mark">O</span>
-          <span>OBSIDIAN <span className="brand-muted">WEALTH</span><small>INVESTOR WORKSPACE</small></span>
+          <span aria-hidden="true" className="brand-mark">
+            <svg fill="none" viewBox="0 0 32 32">
+              <path d="M4.5 12.5 16 6l11.5 6.5M6.5 13h19M9 14.5v8m4.7-8v8m4.6-8v8m4.7-8v8M6.5 23.5h19M5.5 26h21" />
+            </svg>
+          </span>
+          <span>OBSIDIAN <span className="brand-muted">BANK</span><small>INVESTOR WORKSPACE</small></span>
         </Link>
         <div className="workspace-header-actions">
           <span className={`market-status ${statusClass}`}><span className="status-dot" />{marketStatus}</span>
