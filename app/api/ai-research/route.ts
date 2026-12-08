@@ -32,6 +32,11 @@ type MarketSnapshot = {
   adjusted: boolean;
 };
 
+type OllamaChatResponse = {
+  error?: string;
+  message?: { content?: unknown };
+};
+
 async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
   url.searchParams.set("range", "5y");
@@ -91,39 +96,49 @@ async function requestAgentOutput(
   context: string,
   isFinal = false,
 ): Promise<AiResearchAgentResult> {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-      temperature: 0.2,
-      max_completion_tokens: isFinal ? 500 : 300,
-      messages: [
-        {
-          role: "system",
-          content: `You are ${agent.name}, one specialist in a stock research workflow. Your role: ${agent.role} ${task} Be concise, distinguish supplied evidence from uncertainty, do not claim to have browsed or verified sources, and do not give personalized financial advice or buy/sell instructions.`,
+  const model = process.env.OLLAMA_MODEL || "llama3.2";
+  let response: Response;
+  try {
+    response = await fetch("http://127.0.0.1:11434/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: `You are ${agent.name}, one specialist in a stock research workflow. Your role: ${agent.role} ${task} Be concise, distinguish supplied evidence from uncertainty, do not claim to have browsed or verified sources, and do not give personalized financial advice or buy/sell instructions.`,
+          },
+          { role: "user", content: context },
+        ],
+        stream: false,
+        options: {
+          temperature: 0.2,
+          num_predict: isFinal ? 500 : 300,
         },
-        { role: "user", content: context },
-      ],
-      stream: false,
-    }),
-    cache: "no-store",
-    signal: AbortSignal.timeout(25_000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI could not complete the ${agent.name} review (HTTP ${response.status}).`);
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(`Ollama took too long to complete the ${agent.name} review. Try a smaller model or check available system resources.`);
+    }
+    throw new Error("Cannot connect to Ollama at http://127.0.0.1:11434. Start Ollama and make sure the configured model is installed.");
   }
 
-  const data = await response.json() as {
-    choices?: Array<{ message?: { content?: unknown } }>;
-  };
-  const content = data.choices?.[0]?.message?.content;
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null) as OllamaChatResponse | null;
+    if (response.status === 404 && errorBody?.error?.includes("model")) {
+      throw new Error(`Ollama model "${model}" is not installed. Run "ollama pull ${model}" and try again.`);
+    }
+    throw new Error(`Ollama could not complete the ${agent.name} review (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json() as OllamaChatResponse;
+  const content = data.message?.content;
   if (typeof content !== "string" || content.trim().length === 0) {
-    throw new Error(`OpenAI returned an empty response for ${agent.name}.`);
+    throw new Error(`Ollama returned an empty response for ${agent.name}.`);
   }
 
   return { id: agent.id, name: agent.name, role: agent.role, content: content.trim() };
@@ -184,9 +199,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Could not verify your sign-in. Please try again." }, { status: 503 });
   }
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return Response.json({ error: "AI research is not configured. Add OPENAI_API_KEY on the server." }, { status: 503 });
+  if (process.env.NODE_ENV === "production") {
+    return Response.json({
+      error: "Local Ollama research is only available during local development. Run the app with npm run dev and keep Ollama running on this machine.",
+    }, { status: 503 });
   }
 
   let marketSnapshot: MarketSnapshot | null = null;

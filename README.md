@@ -14,7 +14,8 @@ Requirements: Node.js 20.9 or later and npm.
 
 1. Install dependencies with `npm install`.
 2. Copy `.env.example` to `.env.local`. It contains this app's public Supabase URL and publishable key; override them if connecting to a different project. Sign-in and cloud saves use these public settings.
-3. Start the development server with `npm run dev` and open `http://localhost:3000`.
+3. Install [Ollama](https://ollama.com/download). In this workspace, start the local server with `~/.local/bin/ollama serve`, then download the model with `~/.local/bin/ollama pull llama3.2` in another terminal. If Ollama is installed on your PATH, use `ollama` instead of `~/.local/bin/ollama`.
+4. Start the development server with `npm run dev` and open `http://localhost:3000`.
 
 ## Sign-In and Cloud Saves
 
@@ -33,7 +34,7 @@ Routes: `/` for Picks, `/analysis` for company analysis, `/watchlist` for saved 
 
 ## AI Research Workflow
 
-The `/agents` page runs four separate OpenAI-powered agents: a Market Data Analyst, Company Diligence Analyst, Risk Reviewer, and Research Synthesizer. Requests require a signed-in Supabase user. Set `OPENAI_API_KEY` on the server (for local development, in `.env.local`; never expose it with a `NEXT_PUBLIC_` prefix). `OPENAI_MODEL` is optional and defaults to `gpt-4o-mini`.
+The `/agents` page runs four separate local Ollama agents: a Market Data Analyst, Company Diligence Analyst, Risk Reviewer, and Research Synthesizer. Requests require a signed-in Supabase user and Ollama running at `http://127.0.0.1:11434`. No paid API key is needed. The default model is `llama3.2`; set `OLLAMA_MODEL` in `.env.local` to use another model and install it with `~/.local/bin/ollama pull <model>` (or `ollama pull <model>` if it is on your PATH). Local inference uses your machine's resources and is available only in local development, not on Vercel. The agents analyze the supplied Yahoo Finance quote and history and provide diligence topics; they do not browse the web or verify current company fundamentals.
 
 The workflow has two data-driven branches. First, it checks whether Yahoo Finance supplies at least 13 valid monthly observations spanning one year; limited or unavailable history is explicitly passed to the agents and prevents quantitative conclusions. Second, a negative annualized return, annualized volatility of at least 35%, or sampled drawdown of 40% or worse routes the synthesis through a cautionary, conservative interpretation; otherwise it follows the standard research path. The feature is a research aid, not personalized financial advice or a trading recommendation.
 
@@ -45,3 +46,5 @@ Import this repository into Vercel and keep the detected Next.js framework setti
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: the project's publishable key. The legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is also supported.
 
 Set overrides for the deployment environments you use, then redeploy. The public key is intended for browser use; protect data with Supabase Row Level Security and never add a service-role key to a `NEXT_PUBLIC_` variable.
+
+AI research uses Ollama on the local development machine and is intentionally disabled in production deployments. It will not run on Vercel; a hosted inference provider would be needed to enable the workflow there.
