@@ -5,6 +5,7 @@ import {
   type AiResearchAgentResult,
   type AiResearchResponse,
 } from "../../../lib/ai-research-types";
+import { isSupabaseConfigured } from "../../../lib/supabase/env";
 import { createClient } from "../../../lib/supabase/server";
 
 type YahooChartResponse = {
@@ -169,9 +170,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Provide a valid stock ticker symbol." }, { status: 400 });
   }
 
-  const supabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  if (!supabaseConfigured) {
+  if (!isSupabaseConfigured()) {
     return Response.json({ error: "Sign-in is unavailable until Supabase is configured." }, { status: 503 });
   }
 

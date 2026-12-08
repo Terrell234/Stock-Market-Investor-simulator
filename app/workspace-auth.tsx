@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "../lib/supabase/client";
+import { isSupabaseConfigured } from "../lib/supabase/env";
 
 type SavedWorkspace = {
   discoveredStocks: { symbol: string; name: string; exchange: string }[];
@@ -17,10 +18,7 @@ type SavedWorkspace = {
 };
 
 const storageKey = "obsidian-wealth-demo-v1";
-const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-);
+const supabaseConfigured = isSupabaseConfigured();
 
 function subscribeToLocationChange(onChange: () => void) {
   window.addEventListener("popstate", onChange);
