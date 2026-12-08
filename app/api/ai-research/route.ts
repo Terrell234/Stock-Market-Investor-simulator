@@ -46,6 +46,11 @@ type GatewayChatCompletionResponse = {
 };
 
 const gatewayModel = "nvidia/nemotron-3.5-lightning-free";
+const percentFormat = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumFractionDigits: 1,
+  signDisplay: "always",
+});
 
 async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
@@ -238,6 +243,20 @@ function getAgent(id: (typeof aiResearchAgents)[number]["id"]) {
   return agent;
 }
 
+function createCalculatedSummary(
+  symbol: string,
+  outlook: NonNullable<ReturnType<typeof calculateHistoricalOutlook>>,
+  adjusted: boolean,
+) {
+  const totalReturn = outlook.totalReturn > 0
+    ? `gained ${(outlook.totalReturn * 100).toFixed(1)}%`
+    : outlook.totalReturn < 0
+      ? `lost ${(Math.abs(outlook.totalReturn) * 100).toFixed(1)}%`
+      : "was unchanged";
+  const priceBasis = adjusted ? "adjusted monthly prices" : "monthly closing prices";
+  return `Calculated from Yahoo Finance ${priceBasis}, ${symbol} ${totalReturn} over ${outlook.observedYears.toFixed(1)} years (${outlook.observationCount} observations). Annualized return was ${percentFormat.format(outlook.annualizedReturn)}; annualized volatility was ${percentFormat.format(outlook.annualizedVolatility)}; maximum sampled drawdown was ${percentFormat.format(outlook.maximumDrawdown)}. The best sampled month was ${percentFormat.format(outlook.bestMonthReturn)} and the worst was ${percentFormat.format(outlook.worstMonthReturn)}. This describes past performance only; it does not predict future results.`;
+}
+
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const requestHost = request.headers.get("x-forwarded-host")?.split(",")[0].trim() ||
@@ -285,17 +304,6 @@ export async function POST(request: Request) {
     }
   } catch {
     return Response.json({ error: "Could not verify your sign-in. Please try again." }, { status: 503 });
-  }
-
-  let gatewayToken: string | null = null;
-  if (process.env.NODE_ENV === "production") {
-    try {
-      gatewayToken = await getVercelOidcToken();
-    } catch {
-      return Response.json({
-        error: "Vercel AI Gateway authentication is unavailable. Deploy on Vercel with project OIDC enabled.",
-      }, { status: 503 });
-    }
   }
 
   let marketSnapshot: MarketSnapshot | null = null;
@@ -356,6 +364,16 @@ export async function POST(request: Request) {
     },
   ];
 
+  let gatewayToken: string | null = null;
+  let gatewayAuthError: string | null = null;
+  if (process.env.NODE_ENV === "production" && outlook) {
+    try {
+      gatewayToken = await getVercelOidcToken();
+    } catch {
+      gatewayAuthError = "Vercel AI Gateway authentication is unavailable. Deploy on Vercel with project OIDC enabled.";
+    }
+  }
+
   const sourceContext = JSON.stringify({
     symbol,
     source: "Yahoo Finance",
@@ -378,56 +396,37 @@ export async function POST(request: Request) {
     workflowBranches: branches,
   });
 
-  try {
-    const [marketAnalysis, companyDiligence, riskReview] = await Promise.all([
-      requestAgentOutput(
-        getAgent("market-data"),
-        "Write a plain-language summary of the stock's full observed performance period. Cite total and annualized return, volatility, maximum drawdown, and the strongest and weakest sampled months when available. State the period covered, explain that historical results do not predict future performance, and withhold conclusions if the history is insufficient.",
+  const agent = getAgent("historical-performance");
+  let summary = createAgentResult(
+    agent,
+    `A historical performance summary for ${symbol} is unavailable because Yahoo Finance did not provide enough price history. ${marketData.error ?? "At least one year of monthly data is needed."} No figures have been estimated.`,
+  );
+  let summaryNotice: string | null = null;
+  if (outlook) {
+    try {
+      if (gatewayAuthError) throw new Error(gatewayAuthError);
+      summary = await requestAgentOutput(
+        agent,
+        "Summarize only the supplied Yahoo Finance history in plain language. State the observed period, total and annualized return, annualized volatility, maximum sampled drawdown, and best and worst sampled months when available. Do not forecast, recommend a trade, or invent figures.",
         sourceContext,
         gatewayToken,
-      ),
-      requestAgentOutput(
-        getAgent("historical-performance"),
-        "Independently summarize the supplied historical returns and price behavior over the observed period. Explain whether performance was positive, negative, or mixed, and cite the supplied numeric evidence. Do not infer company fundamentals, make a recommendation, or imply that past performance predicts future results.",
-        sourceContext,
-        gatewayToken,
-      ),
-      requestAgentOutput(
-        getAgent("risk-review"),
-        "Treat supplied numeric metrics as authoritative. Explain measured risks and unknowns. Follow the selected risk-screen path; if data is insufficient, state that risk cannot be quantified.",
-        sourceContext,
-        gatewayToken,
-      ),
-    ]);
-
-    const synthesisContext = JSON.stringify({
-      snapshot: JSON.parse(sourceContext),
-      specialistReviews: [marketAnalysis, companyDiligence, riskReview],
-      instructions: elevatedRisk
-        ? "Follow the cautionary research path: emphasize any measured risk or negative return and use a conservative interpretation."
-        : dataAvailable
-          ? "Follow the standard research path: balance historical observations with the diligence checklist and uncertainty."
-          : "Follow the limited-data path: withhold quantitative conclusions and emphasize what must be verified before further analysis.",
-    });
-    const synthesis = await requestAgentOutput(
-      getAgent("research-synthesizer"),
-      "Synthesize the historical performance analysis and three specialist reviews into a concise summary of the stock's past performance. State the observed period, key returns, volatility, and drawdown; distinguish facts from uncertainty and do not forecast or recommend a trade.",
-      synthesisContext,
-      gatewayToken,
-      true,
-    );
-
-    const result: AiResearchResponse = {
-      symbol,
-      marketData,
-      branches,
-      agents: [marketAnalysis, companyDiligence, riskReview, synthesis],
-      disclaimer: "AI-generated research can be inaccurate and is not personalized financial advice. Yahoo Finance data may be delayed or incomplete. Verify current company information and consult qualified professionals before making financial decisions.",
-    };
-
-    return Response.json(result, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "The AI research workflow could not be completed.";
-    return Response.json({ error: message }, { status: 502 });
+        true,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The AI summary could not be generated.";
+      summary = createAgentResult(agent, createCalculatedSummary(symbol, outlook, marketSnapshot?.adjusted ?? false));
+      summaryNotice = `The AI summary was unavailable (${message}). This is a calculated summary from Yahoo Finance history instead.`;
+    }
   }
+
+  const result: AiResearchResponse = {
+    symbol,
+    marketData,
+    branches,
+    agents: [summary],
+    summaryNotice,
+    disclaimer: "Historical performance is based on Yahoo Finance monthly prices and may be delayed or incomplete. AI-generated summaries can be inaccurate; calculated fallback summaries use the supplied figures. Past performance does not predict future results and is not personalized financial advice.",
+  };
+
+  return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }

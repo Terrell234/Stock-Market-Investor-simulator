@@ -53,11 +53,11 @@ export function AIResearchWorkflow() {
     <>
       <section className="page-intro ai-research-intro">
         <div>
-          <p className="eyebrow">MULTI-AGENT EQUITY RESEARCH</p>
-          <h1>AI research workflow</h1>
-          <p>Four specialist agents summarize historical returns, price behavior, risk, and the combined research brief.</p>
+          <p className="eyebrow">HISTORICAL EQUITY PERFORMANCE</p>
+          <h1>AI historical performance summary</h1>
+          <p>Get a plain-language summary of a stock&apos;s past performance using Yahoo Finance price history.</p>
         </div>
-        <span className="ai-agent-count">{aiResearchAgents.length} specialist agents</span>
+        <span className="ai-agent-count">Yahoo Finance history</span>
       </section>
 
       <section className="panel ai-workflow-panel" aria-labelledby="workflow-title">
@@ -81,8 +81,10 @@ export function AIResearchWorkflow() {
           />
           <button disabled={loading} type="submit">{loading ? "Running agents…" : "Run research workflow"}</button>
         </form>
-        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama. Vercel uses a free model through Vercel AI Gateway and project OIDC, so no AI provider key is needed; free-model limits apply. The ticker and Yahoo Finance price history are sent to Vercel AI Gateway and its model provider.</p>
+        <p className="ai-workflow-note">Requires sign-in. The summary uses Yahoo Finance historical prices. Local development uses Ollama; Vercel uses a free model through Vercel AI Gateway, with rate limits. The ticker and price history are sent to the model provider.</p>
       </section>
+
+      {result?.summaryNotice && <p className="ai-data-warning" role="status">{result.summaryNotice}</p>}
 
       <section className="ai-agent-grid" aria-label="Research agents">
         {aiResearchAgents.map((agent) => {
@@ -122,7 +124,7 @@ export function AIResearchWorkflow() {
             <article className="ai-branch-card">
               <span>Branch 1 · Data availability</span>
               <strong>History complete / history limited</strong>
-              <p>At least 13 valid monthly observations spanning one year enable quantitative historical analysis; otherwise agents must state the data limitation.</p>
+              <p>At least 13 valid monthly observations spanning one year enable quantitative historical analysis; otherwise the summary states the data limitation.</p>
             </article>
             <article className="ai-branch-card">
               <span>Branch 2 · Historical risk and return</span>

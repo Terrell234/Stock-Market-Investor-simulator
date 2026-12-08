@@ -1,23 +1,8 @@
 export const aiResearchAgents = [
   {
-    id: "market-data",
-    name: "Market Data Analyst",
-    role: "Interprets the supplied quote and five-year price history without inventing market facts.",
-  },
-  {
     id: "historical-performance",
-    name: "Historical Performance Analyst",
-    role: "Summarizes the company's observed historical returns and price behavior without making forecasts.",
-  },
-  {
-    id: "risk-review",
-    name: "Risk Reviewer",
-    role: "Explains measured volatility and drawdown, separates evidence from uncertainty, and flags missing data.",
-  },
-  {
-    id: "research-synthesizer",
     name: "Historical Performance Summary",
-    role: "Combines the supplied historical performance evidence into a concise, neutral summary.",
+    role: "Summarizes Yahoo Finance historical returns and price behavior without making forecasts.",
   },
 ] as const;
 
@@ -55,5 +40,6 @@ export type AiResearchResponse = {
   };
   branches: AiResearchBranch[];
   agents: AiResearchAgentResult[];
+  summaryNotice: string | null;
   disclaimer: string;
 };
