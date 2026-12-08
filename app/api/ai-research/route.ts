@@ -1,7 +1,6 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 import { assessHistoricalProfile, calculateHistoricalOutlook } from "../../../lib/market-outlook";
 import { isYahooSymbol } from "../../../lib/yahoo-finance";
-import { getCompanyProfile } from "../../../lib/company-profiles";
 import {
   aiResearchAgents,
   type AiResearchAgentResult,
@@ -19,9 +18,6 @@ type YahooChartResponse = {
       meta?: {
         regularMarketPrice?: number;
         regularMarketTime?: number;
-        longName?: string;
-        shortName?: string;
-        exchangeName?: string;
       };
       timestamp?: number[];
       indicators?: {
@@ -35,8 +31,6 @@ type YahooChartResponse = {
 type MarketSnapshot = {
   price: number;
   updatedAt: string;
-  companyName: string | null;
-  exchange: string | null;
   history: { timestamp: number; price: number }[];
   adjusted: boolean;
 };
@@ -97,18 +91,9 @@ async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
       ? [{ timestamp, price: historicalPrice }]
       : [];
   });
-  const companyName = [result.meta?.longName, result.meta?.shortName]
-    .find((value): value is string => typeof value === "string" && value.trim().length > 0)
-    ?.trim() ?? null;
-  const exchange = typeof result.meta?.exchangeName === "string"
-    ? result.meta.exchangeName.trim() || null
-    : null;
-
   return {
     price,
     updatedAt: new Date(marketTime * 1000).toISOString(),
-    companyName,
-    exchange,
     history,
     adjusted: adjustedCloses.some((value) => typeof value === "number" && Number.isFinite(value)),
   };
@@ -339,19 +324,14 @@ export async function POST(request: Request) {
     price: marketSnapshot?.price ?? null,
     updatedAt: marketSnapshot?.updatedAt ?? null,
     observationCount: marketSnapshot?.history.length ?? 0,
+    totalReturn: outlook?.totalReturn ?? null,
     annualizedReturn: outlook?.annualizedReturn ?? null,
     annualizedVolatility: outlook?.annualizedVolatility ?? null,
     maximumDrawdown: outlook?.maximumDrawdown ?? null,
+    bestMonthReturn: outlook?.bestMonthReturn ?? null,
+    worstMonthReturn: outlook?.worstMonthReturn ?? null,
     observedYears: outlook?.observedYears ?? null,
     error: marketDataError ?? insufficientHistory,
-  };
-  const curatedProfile = getCompanyProfile(symbol);
-  const company: AiResearchResponse["company"] = {
-    name: marketSnapshot?.companyName ?? null,
-    exchange: marketSnapshot?.exchange ?? null,
-    industry: curatedProfile?.industry ?? null,
-    businessDescription: curatedProfile?.position ?? null,
-    researchTopics: curatedProfile?.catalysts ?? null,
   };
   const branches: AiResearchResponse["branches"] = [
     {
@@ -379,33 +359,17 @@ export async function POST(request: Request) {
   const sourceContext = JSON.stringify({
     symbol,
     source: "Yahoo Finance",
-    companyProfile: {
-      name: company.name,
-      nameSource: company.name ? "Yahoo Finance chart metadata" : null,
-      exchange: company.exchange,
-      curatedReference: curatedProfile
-        ? {
-            source: "Curated application reference; not current financial reporting",
-            industry: curatedProfile.industry,
-            businessDescription: curatedProfile.position,
-            researchTopics: curatedProfile.catalysts,
-          }
-        : null,
-    },
-    unavailableCompanyData: [
-      "current financial statements",
-      "valuation metrics",
-      "recent company news",
-      "current filing details",
-    ],
     quote: marketSnapshot
       ? { price: marketSnapshot.price, updatedAt: marketSnapshot.updatedAt }
       : { error: marketDataError },
     historicalProfile: outlook
       ? {
+          totalReturn: outlook.totalReturn,
           annualizedReturn: outlook.annualizedReturn,
           annualizedVolatility: outlook.annualizedVolatility,
           maximumDrawdown: outlook.maximumDrawdown,
+          bestMonthReturn: outlook.bestMonthReturn,
+          worstMonthReturn: outlook.worstMonthReturn,
           observedYears: outlook.observedYears,
           observationCount: outlook.observationCount,
           adjustedPricesUsed: marketSnapshot?.adjusted ?? false,
@@ -418,13 +382,13 @@ export async function POST(request: Request) {
     const [marketAnalysis, companyDiligence, riskReview] = await Promise.all([
       requestAgentOutput(
         getAgent("market-data"),
-        "Interpret only the supplied quote and historical profile. If data is unavailable or limited, explain the limitation and withhold quantitative conclusions.",
+        "Write a plain-language summary of the stock's full observed performance period. Cite total and annualized return, volatility, maximum drawdown, and the strongest and weakest sampled months when available. State the period covered, explain that historical results do not predict future performance, and withhold conclusions if the history is insufficient.",
         sourceContext,
         gatewayToken,
       ),
       requestAgentOutput(
-        getAgent("company-diligence"),
-        "Analyze the supplied Yahoo company name and curated business profile, if present. Explain the business and treat listed research topics as general factors to monitor, not verified current events. If no curated profile is supplied, say so and do not guess company facts. Never invent financial statements, valuation, earnings, recent news, or filings; identify them as unavailable and explain what current evidence should be checked.",
+        getAgent("historical-performance"),
+        "Independently summarize the supplied historical returns and price behavior over the observed period. Explain whether performance was positive, negative, or mixed, and cite the supplied numeric evidence. Do not infer company fundamentals, make a recommendation, or imply that past performance predicts future results.",
         sourceContext,
         gatewayToken,
       ),
@@ -447,7 +411,7 @@ export async function POST(request: Request) {
     });
     const synthesis = await requestAgentOutput(
       getAgent("research-synthesizer"),
-      "Synthesize the company profile, historical market evidence, and three specialist reviews into a concise, neutral research brief. Keep curated business context separate from current financial evidence. Do not give a buy, sell, or hold recommendation.",
+      "Synthesize the historical performance analysis and three specialist reviews into a concise summary of the stock's past performance. State the observed period, key returns, volatility, and drawdown; distinguish facts from uncertainty and do not forecast or recommend a trade.",
       synthesisContext,
       gatewayToken,
       true,
@@ -455,7 +419,6 @@ export async function POST(request: Request) {
 
     const result: AiResearchResponse = {
       symbol,
-      company,
       marketData,
       branches,
       agents: [marketAnalysis, companyDiligence, riskReview, synthesis],

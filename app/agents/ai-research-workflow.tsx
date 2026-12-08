@@ -55,7 +55,7 @@ export function AIResearchWorkflow() {
         <div>
           <p className="eyebrow">MULTI-AGENT EQUITY RESEARCH</p>
           <h1>AI research workflow</h1>
-          <p>Four specialist agents review market history, diligence needs, risk, and the combined research brief.</p>
+          <p>Four specialist agents summarize historical returns, price behavior, risk, and the combined research brief.</p>
         </div>
         <span className="ai-agent-count">{aiResearchAgents.length} specialist agents</span>
       </section>
@@ -81,7 +81,7 @@ export function AIResearchWorkflow() {
           />
           <button disabled={loading} type="submit">{loading ? "Running agents…" : "Run research workflow"}</button>
         </form>
-        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama. Vercel uses a free model through Vercel AI Gateway and project OIDC, so no AI provider key is needed; free-model limits apply. The ticker, curated company profile, and Yahoo Finance data are sent to Vercel AI Gateway and its model provider.</p>
+        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama. Vercel uses a free model through Vercel AI Gateway and project OIDC, so no AI provider key is needed; free-model limits apply. The ticker and Yahoo Finance price history are sent to Vercel AI Gateway and its model provider.</p>
       </section>
 
       <section className="ai-agent-grid" aria-label="Research agents">
@@ -134,33 +134,18 @@ export function AIResearchWorkflow() {
       </section>
 
       {result && (
-        <section className="panel ai-market-snapshot" aria-labelledby="company-profile-title">
-          <p className="eyebrow">COMPANY REFERENCE · {result.symbol}</p>
-          <h2 id="company-profile-title">{result.company.name ?? result.symbol}</h2>
-          <div className="ai-snapshot-grid">
-            <div><span>Industry</span><strong>{result.company.industry ?? "Unavailable"}</strong></div>
-            <div><span>Exchange</span><strong>{result.company.exchange ?? "Unavailable"}</strong></div>
-          </div>
-          <p className="ai-agent-output">
-            {result.company.businessDescription ?? "No curated company description is available for this ticker. The AI report will avoid guessing company-specific facts."}
-          </p>
-          {result.company.researchTopics && (
-            <p className="ai-agent-output"><strong>Topics to research:</strong> {result.company.researchTopics}</p>
-          )}
-          <p className="ai-disclaimer">Company descriptions and research topics are curated reference data, not current financial statements, valuation, or recent news.</p>
-        </section>
-      )}
-
-      {result && (
         <section className="panel ai-market-snapshot" aria-labelledby="snapshot-title">
           <p className="eyebrow">YAHOO FINANCE · {result.symbol}</p>
           <h2 id="snapshot-title">Market-data snapshot</h2>
           <div className="ai-snapshot-grid">
             <div><span>Latest quote</span><strong>{result.marketData.price === null ? "Unavailable" : currency.format(result.marketData.price)}</strong></div>
-            <div><span>Valid monthly observations</span><strong>{result.marketData.observationCount}</strong></div>
-            <div><span>5Y annualized return</span><strong>{result.marketData.annualizedReturn === null ? "Unavailable" : percent.format(result.marketData.annualizedReturn)}</strong></div>
+            <div><span>Observed history</span><strong>{result.marketData.observedYears === null ? "Unavailable" : `${result.marketData.observedYears.toFixed(1)} years (${result.marketData.observationCount} monthly points)`}</strong></div>
+            <div><span>Total return</span><strong>{result.marketData.totalReturn === null ? "Unavailable" : percent.format(result.marketData.totalReturn)}</strong></div>
+            <div><span>Annualized return</span><strong>{result.marketData.annualizedReturn === null ? "Unavailable" : percent.format(result.marketData.annualizedReturn)}</strong></div>
             <div><span>Annualized volatility</span><strong>{result.marketData.annualizedVolatility === null ? "Unavailable" : percent.format(result.marketData.annualizedVolatility)}</strong></div>
             <div><span>Maximum sampled drawdown</span><strong>{result.marketData.maximumDrawdown === null ? "Unavailable" : percent.format(result.marketData.maximumDrawdown)}</strong></div>
+            <div><span>Best sampled month</span><strong>{result.marketData.bestMonthReturn === null ? "Unavailable" : percent.format(result.marketData.bestMonthReturn)}</strong></div>
+            <div><span>Worst sampled month</span><strong>{result.marketData.worstMonthReturn === null ? "Unavailable" : percent.format(result.marketData.worstMonthReturn)}</strong></div>
             <div><span>Quote timestamp</span><strong>{result.marketData.updatedAt ? new Date(result.marketData.updatedAt).toLocaleString() : "Unavailable"}</strong></div>
           </div>
           {result.marketData.error && <p className="ai-data-warning" role="status">{result.marketData.error}</p>}

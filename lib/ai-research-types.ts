@@ -5,9 +5,9 @@ export const aiResearchAgents = [
     role: "Interprets the supplied quote and five-year price history without inventing market facts.",
   },
   {
-    id: "company-diligence",
-    name: "Company Diligence Analyst",
-    role: "Analyzes supplied company context and identifies business drivers and current fundamentals that still need verification.",
+    id: "historical-performance",
+    name: "Historical Performance Analyst",
+    role: "Summarizes the company's observed historical returns and price behavior without making forecasts.",
   },
   {
     id: "risk-review",
@@ -16,8 +16,8 @@ export const aiResearchAgents = [
   },
   {
     id: "research-synthesizer",
-    name: "Research Synthesizer",
-    role: "Combines the other agents' findings into a neutral research brief, following the workflow branches.",
+    name: "Historical Performance Summary",
+    role: "Combines the supplied historical performance evidence into a concise, neutral summary.",
   },
 ] as const;
 
@@ -40,20 +40,16 @@ export type AiResearchBranch = {
 
 export type AiResearchResponse = {
   symbol: string;
-  company: {
-    name: string | null;
-    exchange: string | null;
-    industry: string | null;
-    businessDescription: string | null;
-    researchTopics: string | null;
-  };
   marketData: {
     price: number | null;
     updatedAt: string | null;
     observationCount: number;
+    totalReturn: number | null;
     annualizedReturn: number | null;
     annualizedVolatility: number | null;
     maximumDrawdown: number | null;
+    bestMonthReturn: number | null;
+    worstMonthReturn: number | null;
     observedYears: number | null;
     error: string | null;
   };

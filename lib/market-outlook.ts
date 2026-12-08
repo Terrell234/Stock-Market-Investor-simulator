@@ -18,9 +18,12 @@ export type OutlookScenario = {
 };
 
 export type HistoricalOutlook = {
+  totalReturn: number;
   annualizedReturn: number;
   annualizedVolatility: number;
   maximumDrawdown: number;
+  bestMonthReturn: number;
+  worstMonthReturn: number;
   observedYears: number;
   observationCount: number;
   adjusted: boolean;
@@ -84,7 +87,10 @@ export function calculateHistoricalOutlook(quote: HistoricalQuote): HistoricalOu
   if (!Number.isFinite(observedYears) || observedYears < 1) return null;
 
   const annualizedReturn = Math.pow(last.price / first.price, 1 / observedYears) - 1;
+  const totalReturn = last.price / first.price - 1;
   const monthlyReturns = history.slice(1).map((point, index) => point.price / history[index].price - 1);
+  const bestMonthReturn = Math.max(...monthlyReturns);
+  const worstMonthReturn = Math.min(...monthlyReturns);
   const meanMonthlyReturn = monthlyReturns.reduce((total, value) => total + value, 0) / monthlyReturns.length;
   const variance = monthlyReturns.reduce((total, value) => total + (value - meanMonthlyReturn) ** 2, 0) /
     (monthlyReturns.length - 1);
@@ -98,8 +104,11 @@ export function calculateHistoricalOutlook(quote: HistoricalQuote): HistoricalOu
 
   if (
     !Number.isFinite(annualizedReturn) ||
+    !Number.isFinite(totalReturn) ||
     !Number.isFinite(annualizedVolatility) ||
-    !Number.isFinite(maximumDrawdown)
+    !Number.isFinite(maximumDrawdown) ||
+    !Number.isFinite(bestMonthReturn) ||
+    !Number.isFinite(worstMonthReturn)
   ) return null;
 
   const scenarioRates = [
@@ -109,9 +118,12 @@ export function calculateHistoricalOutlook(quote: HistoricalQuote): HistoricalOu
   ] as const;
 
   return {
+    totalReturn,
     annualizedReturn,
     annualizedVolatility,
     maximumDrawdown,
+    bestMonthReturn,
+    worstMonthReturn,
     observedYears,
     observationCount: history.length,
     adjusted: quote.adjusted,
