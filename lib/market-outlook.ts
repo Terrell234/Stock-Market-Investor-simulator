@@ -27,6 +27,46 @@ export type HistoricalOutlook = {
   scenarios: OutlookScenario[];
 };
 
+export type HistoricalAssessment = {
+  label: string;
+  tone: "positive" | "caution" | "negative";
+  summary: string;
+};
+
+export function assessHistoricalProfile(
+  outlook: Pick<HistoricalOutlook, "annualizedReturn" | "annualizedVolatility" | "maximumDrawdown">,
+): HistoricalAssessment {
+  if (outlook.annualizedReturn <= 0) {
+    return {
+      label: "Weak historical profile",
+      tone: "negative",
+      summary: "The stock had a negative annualized return over the sampled period. Review the reasons for that decline before considering an investment.",
+    };
+  }
+
+  if (outlook.annualizedVolatility >= 0.35 || outlook.maximumDrawdown <= -0.4) {
+    return {
+      label: "Positive history, elevated risk",
+      tone: "caution",
+      summary: "The stock gained over the sampled period, but its volatility or month-end drawdown crossed the higher-risk screening threshold.",
+    };
+  }
+
+  if (outlook.annualizedVolatility < 0.22 && outlook.maximumDrawdown > -0.25) {
+    return {
+      label: "Stronger historical profile",
+      tone: "positive",
+      summary: "The stock gained historically with comparatively lower measured volatility and month-end drawdown. It may be worth researching further, not treated as a buy signal.",
+    };
+  }
+
+  return {
+    label: "Mixed historical profile",
+    tone: "caution",
+    summary: "The stock had positive historical returns, but its risk measures do not meet the stronger-profile screening thresholds.",
+  };
+}
+
 const secondsPerYear = 365.25 * 24 * 60 * 60;
 const projectionHorizons: ProjectionHorizon[] = [1, 3, 5];
 

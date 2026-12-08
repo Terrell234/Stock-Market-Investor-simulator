@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { WorkspaceAuth } from "./workspace-auth";
+import { MetricGuide } from "./metric-guide";
 
-export type WorkspaceTab = "picks" | "analysis" | "watchlist" | "outlook" | "themes";
+export type WorkspaceTab = "picks" | "analysis" | "watchlist" | "outlook" | "themes" | "agents";
 
 const tabs: { href: string; key: WorkspaceTab; label: string; icon: string }[] = [
   { href: "/", key: "picks", label: "Picks", icon: "✦" },
@@ -9,16 +10,15 @@ const tabs: { href: string; key: WorkspaceTab; label: string; icon: string }[] =
   { href: "/watchlist", key: "watchlist", label: "Watchlist", icon: "☆" },
   { href: "/outlook", key: "outlook", label: "Outlook", icon: "↗" },
   { href: "/portfolios", key: "themes", label: "Themes", icon: "◈" },
+  { href: "/agents", key: "agents", label: "AI Research", icon: "✧" },
 ];
 
 export function WorkspaceNavigation({
   active,
   marketStatus = "Yahoo Finance source",
-  alertCount = 0,
 }: {
   active?: WorkspaceTab;
   marketStatus?: string;
-  alertCount?: number;
 }) {
   const statusClass = marketStatus.toLowerCase().includes("partial") || marketStatus.toLowerCase().includes("sample")
     ? "error"
@@ -40,9 +40,6 @@ export function WorkspaceNavigation({
         <div className="workspace-header-actions">
           <span className={`market-status ${statusClass}`}><span className="status-dot" />{marketStatus}</span>
           <Link className="header-action" href="/data-sources" aria-label="View market data source">Data source</Link>
-          <Link className="header-action notification-action" href="/watchlist" aria-label={`Price alerts, ${alertCount} active`}>
-            Alerts{alertCount > 0 && <span className="notification-count">{alertCount}</span>}
-          </Link>
           <WorkspaceAuth />
         </div>
       </header>
@@ -72,6 +69,7 @@ export function WorkspaceNavigation({
           </Link>
         ))}
       </nav>
+      <MetricGuide />
     </>
   );
 }

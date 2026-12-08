@@ -2,7 +2,7 @@ import { marketTickers } from "../../../lib/market-tickers";
 import { isYahooSymbol } from "../../../lib/yahoo-finance";
 
 const symbols = marketTickers;
-const maxRequestedSymbols = 20;
+const maxRequestedSymbols = 30;
 const ranges = {
   "1d": { period: "1d", interval: "5m" },
   "1w": { period: "5d", interval: "1d" },

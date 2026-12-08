@@ -3,45 +3,45 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
+  assessHistoricalProfile,
   calculateHistoricalOutlook,
   type HistoricalQuote,
 } from "../lib/market-outlook";
+import { getCompanyProfile } from "../lib/company-profiles";
 
 const comparisonStocks = [
   { symbol: "NVDA", name: "NVIDIA Corporation" },
   { symbol: "MSFT", name: "Microsoft Corporation" },
   { symbol: "AMZN", name: "Amazon.com, Inc." },
-  { symbol: "GOOGL", name: "Alphabet Inc." },
-  { symbol: "AAPL", name: "Apple Inc." },
   { symbol: "LLY", name: "Eli Lilly and Company" },
+  { symbol: "GOOGL", name: "Alphabet Inc." },
   { symbol: "JPM", name: "JPMorgan Chase & Co." },
+  { symbol: "TSM", name: "Taiwan Semiconductor Manufacturing" },
+  { symbol: "ASML", name: "ASML Holding N.V." },
+  { symbol: "AAPL", name: "Apple Inc." },
+  { symbol: "AVGO", name: "Broadcom Inc." },
   { symbol: "AMD", name: "Advanced Micro Devices, Inc." },
+  { symbol: "CEG", name: "Constellation Energy Corporation" },
+  { symbol: "ETN", name: "Eaton Corporation plc" },
+  { symbol: "NEE", name: "NextEra Energy, Inc." },
+  { symbol: "CRWD", name: "CrowdStrike Holdings, Inc." },
+  { symbol: "PANW", name: "Palo Alto Networks, Inc." },
+  { symbol: "ZS", name: "Zscaler, Inc." },
+  { symbol: "META", name: "Meta Platforms, Inc." },
+  { symbol: "TSLA", name: "Tesla, Inc." },
+  { symbol: "NFLX", name: "Netflix, Inc." },
+  { symbol: "ORCL", name: "Oracle Corporation" },
+  { symbol: "COST", name: "Costco Wholesale Corporation" },
+  { symbol: "WMT", name: "Walmart Inc." },
+  { symbol: "XOM", name: "Exxon Mobil Corporation" },
+  { symbol: "UNH", name: "UnitedHealth Group Incorporated" },
+  { symbol: "PFE", name: "Pfizer Inc." },
+  { symbol: "V", name: "Visa Inc." },
+  { symbol: "MA", name: "Mastercard Incorporated" },
+  { symbol: "CAT", name: "Caterpillar Inc." },
+  { symbol: "KO", name: "The Coca-Cola Company" },
 ];
 const comparisonSymbols = comparisonStocks.map(({ symbol }) => symbol);
-
-const companyProfiles: Record<string, { industry: string; position: string; catalysts: string }> = {
-  NVDA: { industry: "Semiconductors & AI infrastructure", position: "A leading accelerator and platform supplier with broad exposure across AI training and data-center software.", catalysts: "Accelerator demand, networking attach rates, data-center capital spending" },
-  MSFT: { industry: "Cloud software & enterprise technology", position: "A scaled cloud and productivity platform with recurring revenue and deep enterprise distribution.", catalysts: "Azure growth, AI monetization, commercial cloud retention" },
-  AMZN: { industry: "Cloud, e-commerce & digital advertising", position: "A major commerce operator and cloud infrastructure provider with a growing high-margin advertising business.", catalysts: "AWS demand, retail efficiency, advertising growth" },
-  GOOGL: { industry: "Digital advertising & cloud technology", position: "A diversified internet platform with search leadership, a large ad network, and a growing cloud segment.", catalysts: "Search monetization, AI product adoption, Google Cloud margin" },
-  AAPL: { industry: "Consumer devices & digital services", position: "A premium ecosystem with strong installed-base economics, services growth, and global brand reach.", catalysts: "Services expansion, device replacement cycles, installed-base growth" },
-  LLY: { industry: "Biopharmaceuticals", position: "A fast-growing large-cap innovator in metabolic and immunology medicines with significant commercial scale.", catalysts: "Drug uptake, capacity expansion, pipeline approvals" },
-  JPM: { industry: "Global banking", position: "A diversified financial institution combining consumer, commercial, investment banking, and asset-management franchises.", catalysts: "Net interest income, credit trends, capital markets activity" },
-  AMD: { industry: "Semiconductors & high-performance computing", position: "A competitive chip designer expanding from PCs and gaming into data-center accelerators and enterprise silicon.", catalysts: "Data-center share gains, AI accelerator adoption, server demand" },
-  TSM: { industry: "Semiconductor manufacturing", position: "A scaled foundry with advanced-node leadership and a central role in global semiconductor supply chains.", catalysts: "Advanced-node utilization, AI chip demand, overseas capacity" },
-  ASML: { industry: "Semiconductor equipment", position: "The dominant supplier of extreme-ultraviolet lithography systems used in leading-edge chip manufacturing.", catalysts: "Logic and memory investment cycles, advanced-node backlog" },
-  AVGO: { industry: "Semiconductors & infrastructure software", position: "A broad chip and software company serving networking, custom silicon, enterprise infrastructure, and virtualization.", catalysts: "Custom accelerator demand, networking refresh, software integration" },
-  CEG: { industry: "Power generation", position: "A large nuclear and diversified generation operator benefiting from durable, carbon-free baseload power demand.", catalysts: "Power contract pricing, nuclear availability, grid demand" },
-  ETN: { industry: "Electrical equipment & grid infrastructure", position: "An industrial technology company with exposure to electrical distribution, data-center power, and electrification.", catalysts: "Grid investment, data-center power systems, reshoring" },
-  NEE: { industry: "Renewable power", position: "A large renewable developer and regulated utility with broad exposure to generation and transmission investment.", catalysts: "Project execution, power contracts, transmission spending" },
-  CRWD: { industry: "Cybersecurity", position: "A cloud-native endpoint security platform built around a large customer base and consolidated security offerings.", catalysts: "Platform consolidation, enterprise budgets, module adoption" },
-  PANW: { industry: "Cybersecurity", position: "A broad security platform spanning network, cloud, and security operations with a growing subscription mix.", catalysts: "Platformization, cloud security demand, federal spending" },
-  ZS: { industry: "Cloud security", position: "A cloud security specialist focused on secure access and zero-trust network services.", catalysts: "Zero-trust adoption, large-customer expansion, international growth" },
-};
-
-export function getCompanyProfile(symbol: string) {
-  return companyProfiles[symbol] ?? null;
-}
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1, signDisplay: "always" });
@@ -118,12 +118,12 @@ export function MarketLeaders() {
       <div className="panel-heading">
         <div>
           <p className="eyebrow">YAHOO FINANCE · FIVE-YEAR HISTORY</p>
-          <h2 id="market-leaders-title">Highest historical return</h2>
+          <h2 id="market-leaders-title">Featured stock prices &amp; outlook</h2>
         </div>
         <span className="count-chip">{loading ? `${comparisonSymbols.length} featured stocks` : `${companies.length}/${comparisonSymbols.length} stocks compared`}</span>
       </div>
       <p className="market-leaders-intro">
-        Ranked by annualized return across this featured group. Historical performance is not a recommendation or a forecast.
+        Compare current share prices with a one-year value estimate based on each stock&apos;s five-year annualized historical return. This is a simple scenario, not a forecast or recommendation.
       </p>
       {loading && <p className="inline-notice" role="status">Loading five-year price histories for the featured stocks…</p>}
       {!loading && companies.length === 0 && (
@@ -138,6 +138,7 @@ export function MarketLeaders() {
                 {leader.symbol}<small>{leader.name}</small><span>View outlook →</span>
               </Link>
             </div>
+            <div className="market-leader-stat"><span>Current price per share</span><strong>{currency.format(leader.quote.price)}</strong></div>
             <div className="market-leader-stat"><span>5Y annualized return</span><strong className={leader.outlook.annualizedReturn >= 0 ? "positive" : "negative"}>{percent.format(leader.outlook.annualizedReturn)}</strong></div>
             <div className="market-leader-stat"><span>Annualized volatility</span><strong>{percent.format(leader.outlook.annualizedVolatility)}</strong></div>
             <div className="market-leader-stat"><span>Max sampled drawdown</span><strong className={leader.outlook.maximumDrawdown < 0 ? "negative" : ""}>{drawdownPercent.format(leader.outlook.maximumDrawdown)}</strong></div>
@@ -165,26 +166,42 @@ export function MarketLeaders() {
           </div>
           <div className="market-leader-table-wrap">
             <table className="market-leader-table">
-              <thead><tr><th scope="col">Rank</th><th scope="col">Company</th><th scope="col">5Y annualized</th><th scope="col">Volatility</th><th scope="col">Sampled drawdown</th></tr></thead>
+              <thead><tr><th scope="col">Rank</th><th scope="col">Company</th><th scope="col">Price / share</th><th scope="col">1Y value estimate*</th><th scope="col">5Y return</th><th scope="col">Volatility</th><th scope="col">Sampled drawdown</th></tr></thead>
               <tbody>
-                {companies.map((company, index) => (
-                  <tr key={company.symbol}>
-                    <td>{index + 1}</td>
-                    <th scope="row">
-                      <Link href={`/outlook?ticker=${encodeURIComponent(company.symbol)}`}>{company.symbol}</Link>
-                      <small className="market-leader-company-name">{company.name}</small>
-                    </th>
-                    <td className={company.outlook.annualizedReturn >= 0 ? "positive" : "negative"}>{percent.format(company.outlook.annualizedReturn)}</td>
-                    <td>{percent.format(company.outlook.annualizedVolatility)}</td>
-                    <td className={company.outlook.maximumDrawdown < 0 ? "negative" : ""}>{drawdownPercent.format(company.outlook.maximumDrawdown)}</td>
-                  </tr>
-                ))}
+                {companies.map((company, index) => {
+                  const oneYearProjection = company.outlook.scenarios
+                    .find((scenario) => scenario.key === "historical")
+                    ?.projections.find((projection) => projection.horizon === 1);
+                  return (
+                    <tr key={company.symbol}>
+                      <td>{index + 1}</td>
+                      <th scope="row">
+                        <Link href={`/outlook?ticker=${encodeURIComponent(company.symbol)}`}>{company.symbol}</Link>
+                        <small className="market-leader-company-name">{company.name}</small>
+                      </th>
+                      <td>{currency.format(company.quote.price)}</td>
+                      <td>
+                        {oneYearProjection ? (
+                          <>
+                            <strong>{currency.format(oneYearProjection.valueForThousand / 10)}</strong>
+                            <small className={oneYearProjection.returnPercent >= 0 ? "positive" : "negative"}>
+                              {percent.format(oneYearProjection.returnPercent)} · per $100 invested
+                            </small>
+                          </>
+                        ) : "Unavailable"}
+                      </td>
+                      <td className={company.outlook.annualizedReturn >= 0 ? "positive" : "negative"}>{percent.format(company.outlook.annualizedReturn)}</td>
+                      <td>{percent.format(company.outlook.annualizedVolatility)}</td>
+                      <td className={company.outlook.maximumDrawdown < 0 ? "negative" : ""}>{drawdownPercent.format(company.outlook.maximumDrawdown)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           {errors.length > 0 && <p className="market-leader-partial">Comparison is partial: {errors.join(" ")}</p>}
           <p className="market-leader-disclaimer">
-            Source: Yahoo Finance monthly closing prices, adjusted where available. Drawdown uses month-end observations and may miss intramonth declines. Comparison covers {companies.length} of {comparisonSymbols.length} featured stocks; annualized returns do not account for taxes, fees, or future conditions.
+            *Illustrative value estimate for $100 using the historical annualized return for one year; not a projected trading price. Total-return estimates use adjusted history where available and may reflect reinvested distributions. Source: Yahoo Finance monthly prices. Past performance does not predict future results; drawdown uses month-end observations and may miss intramonth declines. Comparison covers {companies.length} of {comparisonSymbols.length} featured stocks.
           </p>
         </>
       )}
@@ -196,6 +213,7 @@ export function HistoricalCompanyAnalysis({ symbol }: { symbol: string }) {
   const { quotes, errors, loading } = useHistoricalQuotes(symbol);
   const quote = quotes.find((item) => item.symbol === symbol);
   const outlook = quote ? calculateHistoricalOutlook(quote) : null;
+  const assessment = outlook ? assessHistoricalProfile(outlook) : null;
 
   return (
     <section className="historical-company-analysis">
@@ -205,8 +223,16 @@ export function HistoricalCompanyAnalysis({ symbol }: { symbol: string }) {
       {!loading && !outlook && (
         <p className="analysis-disclaimer">{errors.join(" ") || "Yahoo Finance did not return enough history to calculate these measures."}</p>
       )}
-      {outlook && quote && (
+      {outlook && quote && assessment && (
         <>
+          <div className={`investment-assessment investment-assessment-${assessment.tone}`} aria-live="polite">
+            <span className="investment-assessment-label">HISTORICAL RISK/REWARD CHECK</span>
+            <strong>{assessment.label}</strong>
+            <p>{assessment.summary}</p>
+            <small>
+              Screening rules: a negative annualized return is weak; volatility of 35% or higher or drawdown of 40% or worse is elevated risk; a stronger profile requires volatility below 22% and drawdown above -25%.
+            </small>
+          </div>
           <dl className="historical-metrics">
             <div><dt>Current market price</dt><dd>{currency.format(quote.price)}</dd></div>
             <div><dt>Historical annualized return</dt><dd className={outlook.annualizedReturn >= 0 ? "positive" : "negative"}>{percent.format(outlook.annualizedReturn)}</dd></div>
@@ -214,7 +240,7 @@ export function HistoricalCompanyAnalysis({ symbol }: { symbol: string }) {
             <div><dt>Max sampled drawdown</dt><dd className={outlook.maximumDrawdown < 0 ? "negative" : ""}>{drawdownPercent.format(outlook.maximumDrawdown)}</dd></div>
           </dl>
           <Link className="historical-outlook-link" href={`/outlook?ticker=${encodeURIComponent(symbol)}`}>See conservative, historical, and upside scenarios →</Link>
-          <p className="analysis-disclaimer">Monthly observations may miss intramonth declines. Historical price behavior is not a reliable indicator of future results; this is not a stock rating or investment advice.</p>
+          <p className="analysis-disclaimer">This screen uses price history only; it does not assess valuation, earnings, debt, business quality, or your circumstances. Check those fundamentals before investing. Monthly observations may miss intramonth declines. Past performance does not predict future results; this is not personalized investment advice.</p>
         </>
       )}
     </section>

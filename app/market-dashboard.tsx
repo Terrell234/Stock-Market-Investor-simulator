@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { WorkspaceNavigation, type WorkspaceTab } from "./workspace-navigation";
 import { YahooStockSearch } from "./yahoo-stock-search";
-import { getCompanyProfile, HistoricalCompanyAnalysis, MarketLeaders } from "./market-insights";
+import { getCompanyProfile } from "../lib/company-profiles";
+import { HistoricalCompanyAnalysis, MarketLeaders } from "./market-insights";
 import { isYahooSymbol, type YahooEquitySearchResult } from "../lib/yahoo-finance";
 
 type MarketPage = Exclude<WorkspaceTab, "outlook">;
@@ -14,8 +15,8 @@ type Stock = {
   symbol: string;
   name: string;
   sector: Sector;
-  price: number;
-  change: number;
+  price: number | null;
+  change: number | null;
   chart: number[];
   discovered?: boolean;
 };
@@ -190,6 +191,19 @@ const stocks: Stock[] = [
     change: -0.34,
     chart: [61, 56, 62, 54, 58, 50, 54, 47, 52, 45, 49, 43],
   },
+  { symbol: "META", name: "Meta Platforms, Inc.", sector: "Technology", price: null, change: null, chart: [] },
+  { symbol: "TSLA", name: "Tesla, Inc.", sector: "Consumer", price: null, change: null, chart: [] },
+  { symbol: "NFLX", name: "Netflix, Inc.", sector: "Consumer", price: null, change: null, chart: [] },
+  { symbol: "ORCL", name: "Oracle Corporation", sector: "Technology", price: null, change: null, chart: [] },
+  { symbol: "COST", name: "Costco Wholesale Corporation", sector: "Consumer", price: null, change: null, chart: [] },
+  { symbol: "WMT", name: "Walmart Inc.", sector: "Consumer", price: null, change: null, chart: [] },
+  { symbol: "XOM", name: "Exxon Mobil Corporation", sector: "Energy", price: null, change: null, chart: [] },
+  { symbol: "UNH", name: "UnitedHealth Group Incorporated", sector: "Healthcare", price: null, change: null, chart: [] },
+  { symbol: "PFE", name: "Pfizer Inc.", sector: "Healthcare", price: null, change: null, chart: [] },
+  { symbol: "V", name: "Visa Inc.", sector: "Finance", price: null, change: null, chart: [] },
+  { symbol: "MA", name: "Mastercard Incorporated", sector: "Finance", price: null, change: null, chart: [] },
+  { symbol: "CAT", name: "Caterpillar Inc.", sector: "Industrials", price: null, change: null, chart: [] },
+  { symbol: "KO", name: "The Coca-Cola Company", sector: "Consumer", price: null, change: null, chart: [] },
 ];
 
 const curatedThemes = [
@@ -258,9 +272,9 @@ function createDiscoveredStock(stock: YahooEquitySearchResult): Stock {
   return {
     ...stock,
     sector: "Other",
-    price: 0,
-    change: 0,
-    chart: [50, 50, 50, 50, 50, 50],
+    price: null,
+    change: null,
+    chart: [],
     discovered: true,
   };
 }
@@ -575,7 +589,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
 
   return (
     <main className="market-app">
-      <WorkspaceNavigation active={page} marketStatus={marketStatus} alertCount={state.alerts.length} />
+      <WorkspaceNavigation active={page} marketStatus={marketStatus} />
 
       <div className="market-content">
         <div className="page-intro">
@@ -591,15 +605,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
               {page === "themes" && "Explore market sectors and representative companies for further research."}
             </p>
           </div>
-          <div className="data-notice"><span>i</span> Yahoo quotes may be delayed; historical performance is not a forecast.</div>
         </div>
-
-        <section className="overview-grid" aria-label="Market overview">
-          <article className="overview-card"><span>WATCHLIST</span><strong>{state.watchlist.length.toString().padStart(2, "0")} <small>stocks</small></strong><p>Saved ideas</p></article>
-          <article className="overview-card"><span>ACTIVE TICKER</span><strong>{selectedSymbol}</strong><p>{currency.format(selectedStock.price)} per share</p></article>
-          <article className="overview-card"><span>MARKET DATA</span><strong>YAHOO</strong><p>Quotes may be delayed</p></article>
-          <article className="overview-card"><span>EQUITIES TRACKED</span><strong>{currentStocks.length.toString().padStart(2, "0")}</strong><p>Search Yahoo Finance for more</p></article>
-        </section>
 
         {storedSnapshot.error && <p className="inline-notice" role="status">{storedSnapshot.error}</p>}
         {quoteError && <p className="inline-notice" role="status">{quoteError}</p>}
@@ -614,6 +620,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                 <span className="count-chip">{visibleStocks.length} companies</span>
               </div>
               <YahooStockSearch
+                label="Search companies by name or ticker"
                 onQueryChange={setSearch}
                 onSelect={selectSearchResult}
                 placeholder="Search any company or ticker"
@@ -641,28 +648,49 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                         <span className="count-chip">{industryStocks.length} companies</span>
                       </div>
                       <div className="stock-list">
-                        {industryStocks.map((stock, index) => (
-                  <button
-                    aria-pressed={selectedSymbol === stock.symbol}
-                    className={`stock-row${selectedSymbol === stock.symbol ? " chosen" : ""}`}
-                    key={stock.symbol}
-                    onClick={() => setSelectedSymbol(stock.symbol)}
-                    type="button"
-                  >
-                    <span className="stock-rank">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="ticker-avatar">{stock.symbol.slice(0, 1)}</span>
-                    <span className="stock-name"><strong>{stock.symbol}</strong><small>{stock.name}</small></span>
-                    <span className="row-chart"><MiniChart negative={stock.change < 0} values={stock.chart} /></span>
-                    <span className={`stock-change${stock.change < 0 ? " down" : ""}`}>{stock.change > 0 ? "+" : ""}{stock.change.toFixed(2)}%</span>
-                    <span
-                      aria-label={quotes[stock.symbol] ? "Yahoo Finance quote" : stock.discovered ? "Waiting for Yahoo Finance quote" : "Sample quote"}
-                      className={`quote-source-badge${quotes[stock.symbol] ? " live" : stock.discovered ? " pending" : " sample"}`}
-                      title={quotes[stock.symbol] ? "Yahoo Finance quote" : stock.discovered ? "Waiting for Yahoo Finance quote" : "Sample quote"}
-                    >
-                      {quotes[stock.symbol] ? "YAHOO" : stock.discovered ? "LOADING" : "SAMPLE"}
-                    </span>
-                          </button>
-                        ))}
+                        {industryStocks.map((stock, index) => {
+                          const profile = getCompanyProfile(stock.symbol);
+                          return (
+                            <button
+                              aria-pressed={selectedSymbol === stock.symbol}
+                              className={`stock-row${selectedSymbol === stock.symbol ? " chosen" : ""}`}
+                              key={stock.symbol}
+                              onClick={() => setSelectedSymbol(stock.symbol)}
+                              type="button"
+                            >
+                              <span className="stock-rank">{String(index + 1).padStart(2, "0")}</span>
+                              <span aria-hidden="true" className="ticker-avatar">{stock.symbol.slice(0, 1)}</span>
+                              <span className="stock-option-copy">
+                                <span className="stock-name"><strong>{stock.symbol}</strong><small>{stock.name}</small></span>
+                                {profile ? (
+                                  <>
+                                    <span className="stock-option-summary">{profile.position}</span>
+                                    <span className="stock-option-watch"><strong>Worth watching:</strong> {profile.catalysts}</span>
+                                  </>
+                                ) : (
+                                  <span className="stock-option-summary stock-option-undocumented">
+                                    No plain-language company overview is available yet. Check company sources before drawing conclusions.
+                                  </span>
+                                )}
+                              </span>
+                              <span className="row-chart">
+                                {stock.chart.length > 1
+                                  ? <MiniChart negative={stock.change !== null && stock.change < 0} values={stock.chart} />
+                                  : <span aria-hidden="true" className="chart-unavailable">—</span>}
+                              </span>
+                              <span className={`stock-change${stock.change !== null && stock.change < 0 ? " down" : ""}`}>
+                                {stock.change === null ? "—" : `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}%`}
+                              </span>
+                              <span
+                                aria-label={quotes[stock.symbol] ? "Yahoo Finance quote" : stock.discovered ? "Waiting for Yahoo Finance quote" : stock.price === null ? "Quote unavailable" : "Sample quote"}
+                                className={`quote-source-badge${quotes[stock.symbol] ? " live" : stock.discovered ? " pending" : stock.price === null ? "" : " sample"}`}
+                                title={quotes[stock.symbol] ? "Yahoo Finance quote" : stock.discovered ? "Waiting for Yahoo Finance quote" : stock.price === null ? "Quote unavailable" : "Sample quote"}
+                              >
+                                {quotes[stock.symbol] ? "YAHOO" : stock.discovered ? "LOADING" : stock.price === null ? "N/A" : "SAMPLE"}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </section>
                   );
@@ -690,11 +718,20 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
           <section className="analysis-layout">
             <div className="panel analysis-main">
               <div className="panel-heading"><div><p className="eyebrow">COMPANY SNAPSHOT</p><h2>Compare a company</h2></div></div>
+              <YahooStockSearch
+                label="Find a company to analyze"
+                onQueryChange={setSearch}
+                onSelect={selectSearchResult}
+                placeholder="Search any company or ticker"
+                query={search}
+              />
               <div className="stock-switcher" role="group" aria-label="Select company to analyze">
                 {currentStocks.map((stock) => (
                   <button
                     aria-pressed={selectedSymbol === stock.symbol}
+                    aria-label={`Analyze ${stock.name} (${stock.symbol})`}
                     className={selectedSymbol === stock.symbol ? "stock-pill active" : "stock-pill"}
+                    title={stock.name}
                     key={stock.symbol}
                     onClick={() => setSelectedSymbol(stock.symbol)}
                     type="button"
@@ -727,7 +764,17 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
             <div className="panel">
               <div className="panel-heading">
                 <div><p className="eyebrow">SAVED EQUITIES</p><h2>My watchlist</h2></div>
-                <span className="count-chip">{state.watchlist.length} saved</span>
+                <div className="panel-heading-actions">
+                  <span className="count-chip">{state.watchlist.length} saved</span>
+                  <button
+                    aria-label="Export research list as JSON"
+                    className="button-secondary"
+                    onClick={exportSnapshot}
+                    type="button"
+                  >
+                    Export JSON
+                  </button>
+                </div>
               </div>
               {state.watchlist.length > 0 ? (
                 <div className="portfolio-list">
@@ -735,9 +782,13 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                     <div className="portfolio-row" key={stock.symbol}>
                       <span className="ticker-avatar">{stock.symbol.slice(0, 1)}</span>
                       <span className="stock-name"><strong>{stock.symbol}</strong><small>{stock.name}</small></span>
-                      <MiniChart negative={stock.change < 0} values={stock.chart} />
-                      <span className="portfolio-price">{currency.format(stock.price)}</span>
-                      <span className={`stock-change${stock.change < 0 ? " down" : ""}`}>{stock.change > 0 ? "+" : ""}{stock.change.toFixed(2)}%</span>
+                      {stock.chart.length > 1
+                        ? <MiniChart negative={stock.change !== null && stock.change < 0} values={stock.chart} />
+                        : <span aria-hidden="true" className="chart-unavailable">—</span>}
+                      <span className="portfolio-price">{stock.price === null ? "Unavailable" : currency.format(stock.price)}</span>
+                      <span className={`stock-change${stock.change !== null && stock.change < 0 ? " down" : ""}`}>
+                        {stock.change === null ? "—" : `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}%`}
+                      </span>
                       <Link className="text-button" href={`/analysis?ticker=${stock.symbol}`}>Analyze</Link>
                       <button className="text-button" onClick={() => toggleWatchlist(stock.symbol)} type="button">Remove</button>
                     </div>
@@ -760,13 +811,20 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                 <div className="alert-list">
                   {state.alerts.map((alert) => {
                     const stock = getCurrentStock(alert.symbol);
-                    const reached = alert.condition === "Above" ? stock.price >= alert.target : stock.price <= alert.target;
+                    const reached = stock.price !== null &&
+                      (alert.condition === "Above" ? stock.price >= alert.target : stock.price <= alert.target);
                     return (
                       <div className="alert-row" key={alert.id}>
                         <span className={`alert-indicator${reached ? " reached" : ""}`} />
                         <div className="stock-name">
                           <strong>{alert.symbol} {alert.condition.toLowerCase()} {currency.format(alert.target)}</strong>
-                          <small>{reached ? "Target reached at the latest displayed quote" : `Current price ${currency.format(stock.price)}`}</small>
+                          <small>
+                            {stock.price === null
+                              ? "Current quote unavailable"
+                              : reached
+                                ? "Target reached at the latest displayed quote"
+                                : `Current price ${currency.format(stock.price)}`}
+                          </small>
                         </div>
                         <span className={reached ? "alert-state reached" : "alert-state"}>{reached ? "Target reached" : "Watching"}</span>
                         <button aria-label={`Delete ${alert.symbol} alert`} className="text-button" onClick={() => deletePriceAlert(alert.id)} type="button">Remove</button>
@@ -781,7 +839,7 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
         )}
 
         {page === "themes" && (
-          <section className="portfolio-layout">
+          <section className="portfolio-layout themes-layout">
             <div className="panel market-themes-panel">
               <div className="panel-heading">
                 <div><p className="eyebrow">THEMATIC RESEARCH</p><h2>Market themes</h2></div>
@@ -807,27 +865,6 @@ export function MarketDashboard({ page, initialSymbol }: { page: MarketPage; ini
                 <strong>Research starting points</strong>
                 <span>Use these themes to compare companies and market trends. They are not personalized investment advice.</span>
               </div>
-            </div>
-            <div className="panel">
-              <div className="panel-heading"><div><p className="eyebrow">YOUR SHORTLIST</p><h2>Watchlist</h2></div><span className="count-chip">{state.watchlist.length} saved</span></div>
-              {state.watchlist.length > 0 ? (
-                <div className="portfolio-list">
-                  {currentStocks.filter((stock) => state.watchlist.includes(stock.symbol)).map((stock) => (
-                    <div className="portfolio-row" key={stock.symbol}>
-                      <span className="ticker-avatar">{stock.symbol.slice(0, 1)}</span>
-                      <span className="stock-name"><strong>{stock.symbol}</strong><small>{stock.name}</small></span>
-                      <span className="portfolio-price">{currency.format(stock.price)}</span>
-                      <button className="text-button" onClick={() => toggleWatchlist(stock.symbol)} type="button">Remove</button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-state portfolio-empty"><strong>Your watchlist is empty.</strong><p>Save a company from Market picks to keep track of it here.</p><Link className="button-secondary" href="/">Explore picks</Link></div>
-              )}
-            </div>
-            <div className="panel export-panel">
-              <div><p className="eyebrow">PORTABLE BACKUP</p><h2>Export your research list</h2><p>Download your discovered stocks, watchlist, and price alerts as JSON.</p></div>
-              <button className="button-secondary" onClick={exportSnapshot} type="button">Download JSON snapshot</button>
             </div>
           </section>
         )}
@@ -909,9 +946,10 @@ function StockDetail({
           <strong className="quote-pending">Loading quote…</strong>
         ) : (
           <>
-            <strong>{currency.format(stock.price)}</strong>
-            <span className={stock.change < 0 ? "down" : "up"}>
-              {stock.change > 0 ? "+" : ""}{stock.change.toFixed(2)}% <small>daily move</small>
+            <strong>{stock.price === null ? "Quote unavailable" : currency.format(stock.price)}</strong>
+            <span className={stock.change === null ? "" : stock.change < 0 ? "down" : "up"}>
+              {stock.change === null ? "Daily move unavailable" : `${stock.change > 0 ? "+" : ""}${stock.change.toFixed(2)}%`}
+              {stock.change !== null && <small> daily move</small>}
             </span>
           </>
         )}
@@ -919,7 +957,7 @@ function StockDetail({
       <p className="quote-timestamp">
         {quoteUpdatedAt
           ? `Yahoo Finance quote · ${new Date(quoteUpdatedAt).toLocaleString()}`
-          : stock.discovered ? "Waiting for Yahoo Finance quote" : "Sample quote"}
+          : stock.discovered ? "Waiting for Yahoo Finance quote" : stock.price === null ? "Yahoo Finance quote unavailable" : "Sample quote"}
       </p>
       <div className="chart-container">
         {compact && (
@@ -943,26 +981,38 @@ function StockDetail({
             ))}
           </div>
         )}
-        <MiniChart negative={stock.change < 0} values={chartValues} />
-        <div className="chart-labels"><span>Earlier</span><span>{quoteUpdatedAt ? `Yahoo Finance · ${chartRange}` : "Sample trend"}</span><span>Latest</span></div>
+        {chartValues.length > 1
+          ? <MiniChart negative={stock.change !== null && stock.change < 0} values={chartValues} />
+          : <p className="chart-unavailable-message" role="status">Chart data is unavailable.</p>}
+        <div className="chart-labels"><span>Earlier</span><span>{quoteUpdatedAt ? `Yahoo Finance · ${chartRange}` : stock.chart.length > 1 ? "Sample trend" : "Unavailable"}</span><span>Latest</span></div>
       </div>
       {chartError && <p className="inline-notice" role="status">{chartError}</p>}
       {getCompanyProfile(stock.symbol) && (() => {
         const profile = getCompanyProfile(stock.symbol)!;
         return (
           <div className="industry-summary">
-            <span>INDUSTRY POSITION</span>
+            <span>COMPANY AT A GLANCE</span>
             <strong>{profile.industry}</strong>
             <p>{profile.position}</p>
-            <small>Key watch factors: {profile.catalysts}</small>
+            <small><b>What to watch:</b> {profile.catalysts}</small>
+            <small>These are general research topics, not predictions or buy/sell signals.</small>
           </div>
         );
       })()}
+      {!getCompanyProfile(stock.symbol) && (
+        <div className="industry-summary">
+          <span>COMPANY AT A GLANCE</span>
+          <strong>Overview not available</strong>
+          <p>We do not have a verified plain-language business summary for this searched company yet.</p>
+          <small>Use the company&apos;s official website and recent filings to confirm what it does and what may affect its results.</small>
+        </div>
+      )}
+      {!compact && <HistoricalCompanyAnalysis symbol={stock.symbol} />}
       <div className="detail-actions">
         <button className={`button-secondary${watched ? " saved" : ""}`} onClick={() => onToggleWatchlist(stock.symbol)} type="button">
           {watched ? "✓ Saved to watchlist" : "+ Add to watchlist"}
         </button>
-        <button className="button-secondary" disabled={stock.discovered && !quoteUpdatedAt} onClick={() => onCreateAlert(stock.symbol)} type="button">Set alert</button>
+        <button className="button-secondary" disabled={stock.price === null || (stock.discovered && !quoteUpdatedAt)} onClick={() => onCreateAlert(stock.symbol)} type="button">Set alert</button>
       </div>
       {!compact && (
         <div className="detail-research-links">

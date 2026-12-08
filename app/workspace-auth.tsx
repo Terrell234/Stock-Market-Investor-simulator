@@ -27,8 +27,13 @@ function subscribeToLocationChange(onChange: () => void) {
   return () => window.removeEventListener("popstate", onChange);
 }
 
-function hasAuthCallbackError() {
-  return new URLSearchParams(window.location.search).get("auth") === "error";
+function getAuthCallbackMessage() {
+  const searchParams = new URLSearchParams(window.location.search);
+  if (searchParams.get("auth") !== "error") return "";
+  if (searchParams.get("reason") === "otp_expired") {
+    return "This verification link has expired. Request a new confirmation email and try again.";
+  }
+  return "Sign-in could not be completed. The verification link may be invalid or expired.";
 }
 
 function restoreWorkspace(workspace: unknown) {
@@ -56,10 +61,10 @@ export function WorkspaceAuth() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [emailNotice, setEmailNotice] = useState("");
   const [emailError, setEmailError] = useState("");
-  const callbackError = useSyncExternalStore(
+  const callbackMessage = useSyncExternalStore(
     subscribeToLocationChange,
-    hasAuthCallbackError,
-    () => false,
+    getAuthCallbackMessage,
+    () => "",
   );
 
   useEffect(() => {
@@ -68,11 +73,15 @@ export function WorkspaceAuth() {
     const supabase = createClient();
     let active = true;
 
-    void supabase.auth.getUser().then(({ data }) => {
-      if (active) {
-        setUser(data.user);
-        setReady(true);
-      }
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!active) return;
+      setUser(data.user);
+      if (error) setAuthNotice("Your sign-in status could not be verified. Please try again.");
+      setReady(true);
+    }).catch(() => {
+      if (!active) return;
+      setAuthNotice("Your sign-in status could not be verified. Please try again.");
+      setReady(true);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
@@ -182,6 +191,34 @@ export function WorkspaceAuth() {
     }
   }
 
+  async function resendConfirmation() {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      setEmailError("Enter your email address first.");
+      return;
+    }
+
+    setEmailNotice("");
+    setEmailError("");
+    setBusy(true);
+    try {
+      const { error } = await createClient().auth.resend({
+        type: "signup",
+        email: normalizedEmail,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      });
+      if (error) {
+        setEmailError(error.message);
+      } else {
+        setEmailNotice("If this address has an unconfirmed account, a new verification link has been sent.");
+      }
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : "The confirmation email could not be resent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openEmailDialog() {
     setEmailMode("sign-in");
     setEmailNotice("");
@@ -213,7 +250,9 @@ export function WorkspaceAuth() {
       if (result.error) {
         setEmailError(result.error.message);
       } else if (emailMode === "sign-up" && !result.data.session) {
-        setEmailNotice("Check your email for a confirmation link to finish creating your account.");
+        setEmailNotice(
+          "Check your inbox and spam folder for a confirmation link. If it doesn't arrive in a few minutes, use Resend confirmation email below; email delivery may need to be configured by the app administrator.",
+        );
       } else {
         setEmailDialogOpen(false);
         setPassword("");
@@ -235,9 +274,7 @@ export function WorkspaceAuth() {
 
   const visibleAuthNotice =
     authNotice ||
-    (!user && callbackError
-      ? "Sign-in could not be completed. Check your email confirmation link and try again."
-      : "");
+    (!user ? callbackMessage : "");
 
   return user ? (
     <div className="workspace-auth">
@@ -252,7 +289,7 @@ export function WorkspaceAuth() {
   ) : (
     <div className="workspace-auth">
       <button aria-label="Sign in or create an account with email" className="header-action auth-action email-auth-action" disabled={busy} onClick={openEmailDialog} type="button">
-        Sign in
+        Sign in / Create account
       </button>
       {visibleAuthNotice && <span className="auth-feedback" role="status">{visibleAuthNotice}</span>}
       {emailDialogOpen && (
@@ -296,7 +333,7 @@ export function WorkspaceAuth() {
                 <input
                   autoComplete={emailMode === "sign-in" ? "current-password" : "new-password"}
                   id="auth-password"
-                  minLength={8}
+                  minLength={emailMode === "sign-up" ? 8 : undefined}
                   onChange={(event) => setPassword(event.target.value)}
                   required
                   type="password"
@@ -322,6 +359,16 @@ export function WorkspaceAuth() {
               <button className="button-primary dialog-submit" disabled={busy} type="submit">
                 {busy ? "Please wait…" : emailMode === "sign-in" ? "Sign in" : "Create account"}
               </button>
+              {(emailMode === "sign-in" || emailNotice) && (
+                <button
+                  className="auth-resend-button"
+                  disabled={busy}
+                  onClick={resendConfirmation}
+                  type="button"
+                >
+                  {busy ? "Please wait…" : "Resend confirmation email"}
+                </button>
+              )}
             </form>
             <p className="auth-mode-switch">
               {emailMode === "sign-in" ? "New here?" : "Already have an account?"}{" "}

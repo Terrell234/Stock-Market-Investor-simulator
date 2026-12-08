@@ -5,7 +5,7 @@ import { calculateHistoricalOutlook, type HistoricalOutlook as HistoricalOutlook
 import { isYahooSymbol } from "../../lib/yahoo-finance";
 import { WorkspaceNavigation } from "../workspace-navigation";
 import { YahooStockSearch } from "../yahoo-stock-search";
-import { getCompanyProfile } from "../market-insights";
+import { getCompanyProfile } from "../../lib/company-profiles";
 
 type HistoricalQuote = {
   symbol: string;
@@ -83,7 +83,6 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
             <h1>Stock outlook</h1>
             <p className="intro-copy">Compare live share prices, market performance, risk, industry position, and historical-trend scenarios before investing.</p>
           </div>
-          <div className="data-notice"><span>i</span> Estimates only. Past returns do not predict future results.</div>
         </div>
 
         <section className="panel outlook-company-panel">
@@ -97,7 +96,6 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
             placeholder="Search any company or ticker"
             query={searchQuery}
           />
-          <p className="outlook-selected-ticker">Selected ticker <strong>{symbol}</strong></p>
           {quote && (
             <div className="research-price-bar">
               <div><span>CURRENT SHARE PRICE</span><strong>{currency.format(quote.price)}</strong></div>
@@ -115,11 +113,6 @@ export function MarketOutlook({ initialSymbol }: { initialSymbol?: string }) {
         {outlook && quote && (
           <>
             <section aria-label={`${symbol} market history summary`} className="outlook-summary-grid">
-              <article className="outlook-stat-card">
-                <span>CURRENT MARKET PRICE</span>
-                <strong>{currency.format(quote.price)}</strong>
-                <small>Per share · {new Date(quote.updatedAt).toLocaleString()}</small>
-              </article>
               <article className="outlook-stat-card">
                 <span>HISTORICAL ANNUALIZED RETURN</span>
                 <strong className={outlook.annualizedReturn >= 0 ? "positive" : "negative"}>
