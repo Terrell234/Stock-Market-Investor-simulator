@@ -81,7 +81,7 @@ export function AIResearchWorkflow() {
           />
           <button disabled={loading} type="submit">{loading ? "Running agents…" : "Run research workflow"}</button>
         </form>
-        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama; Vercel uses Gemini with a server-side API key. Gemini free-tier requests are sent to Google and may be used to improve its products.</p>
+        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama. Vercel uses a free model through Vercel AI Gateway and project OIDC, so no AI provider key is needed; free-model limits apply. The ticker, curated company profile, and Yahoo Finance data are sent to Vercel AI Gateway and its model provider.</p>
       </section>
 
       <section className="ai-agent-grid" aria-label="Research agents">
@@ -132,6 +132,24 @@ export function AIResearchWorkflow() {
           </div>
         )}
       </section>
+
+      {result && (
+        <section className="panel ai-market-snapshot" aria-labelledby="company-profile-title">
+          <p className="eyebrow">COMPANY REFERENCE · {result.symbol}</p>
+          <h2 id="company-profile-title">{result.company.name ?? result.symbol}</h2>
+          <div className="ai-snapshot-grid">
+            <div><span>Industry</span><strong>{result.company.industry ?? "Unavailable"}</strong></div>
+            <div><span>Exchange</span><strong>{result.company.exchange ?? "Unavailable"}</strong></div>
+          </div>
+          <p className="ai-agent-output">
+            {result.company.businessDescription ?? "No curated company description is available for this ticker. The AI report will avoid guessing company-specific facts."}
+          </p>
+          {result.company.researchTopics && (
+            <p className="ai-agent-output"><strong>Topics to research:</strong> {result.company.researchTopics}</p>
+          )}
+          <p className="ai-disclaimer">Company descriptions and research topics are curated reference data, not current financial statements, valuation, or recent news.</p>
+        </section>
+      )}
 
       {result && (
         <section className="panel ai-market-snapshot" aria-labelledby="snapshot-title">

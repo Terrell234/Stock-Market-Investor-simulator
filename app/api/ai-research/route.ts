@@ -1,5 +1,7 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { assessHistoricalProfile, calculateHistoricalOutlook } from "../../../lib/market-outlook";
 import { isYahooSymbol } from "../../../lib/yahoo-finance";
+import { getCompanyProfile } from "../../../lib/company-profiles";
 import {
   aiResearchAgents,
   type AiResearchAgentResult,
@@ -17,6 +19,9 @@ type YahooChartResponse = {
       meta?: {
         regularMarketPrice?: number;
         regularMarketTime?: number;
+        longName?: string;
+        shortName?: string;
+        exchangeName?: string;
       };
       timestamp?: number[];
       indicators?: {
@@ -30,6 +35,8 @@ type YahooChartResponse = {
 type MarketSnapshot = {
   price: number;
   updatedAt: string;
+  companyName: string | null;
+  exchange: string | null;
   history: { timestamp: number; price: number }[];
   adjusted: boolean;
 };
@@ -39,14 +46,12 @@ type OllamaChatResponse = {
   message?: { content?: unknown };
 };
 
-type GeminiGenerateContentResponse = {
-  candidates?: Array<{
-    content?: { parts?: Array<{ text?: unknown }> };
-    finishReason?: string;
-  }>;
-  error?: { code?: number; message?: string; status?: string };
-  promptFeedback?: { blockReason?: string };
+type GatewayChatCompletionResponse = {
+  choices?: Array<{ message?: { content?: unknown } }>;
+  error?: { code?: number | string; message?: string; type?: string };
 };
+
+const gatewayModel = "nvidia/nemotron-3.5-lightning-free";
 
 async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
   const url = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`);
@@ -55,7 +60,7 @@ async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
 
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0" },
-    cache: "no-store",
+    next: { revalidate: 60 },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
@@ -92,10 +97,18 @@ async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
       ? [{ timestamp, price: historicalPrice }]
       : [];
   });
+  const companyName = [result.meta?.longName, result.meta?.shortName]
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+    ?.trim() ?? null;
+  const exchange = typeof result.meta?.exchangeName === "string"
+    ? result.meta.exchangeName.trim() || null
+    : null;
 
   return {
     price,
     updatedAt: new Date(marketTime * 1000).toISOString(),
+    companyName,
+    exchange,
     history,
     adjusted: adjustedCloses.some((value) => typeof value === "number" && Number.isFinite(value)),
   };
@@ -161,84 +174,75 @@ async function requestOllamaOutput(
   return createAgentResult(agent, data.message?.content);
 }
 
-async function requestGeminiOutput(
+async function requestGatewayOutput(
   agent: (typeof aiResearchAgents)[number],
   task: string,
   context: string,
   isFinal: boolean,
+  gatewayToken: string,
 ): Promise<AiResearchAgentResult> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("Gemini is not configured. Add GEMINI_API_KEY to the Vercel server environment and redeploy.");
-  }
-
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   let response: Response;
   try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: getAgentSystemPrompt(agent, task) }] },
-          contents: [{ role: "user", parts: [{ text: context }] }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: isFinal ? 500 : 300,
-          },
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(20_000),
+    response = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${gatewayToken}`,
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify({
+        model: gatewayModel,
+        messages: [
+          { role: "system", content: getAgentSystemPrompt(agent, task) },
+          { role: "user", content: context },
+        ],
+        temperature: 0.2,
+        max_tokens: isFinal ? 500 : 350,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
   } catch (error) {
     if (error instanceof Error && error.name === "TimeoutError") {
-      throw new Error(`Gemini took too long to complete the ${agent.name} review. Please try again.`);
+      throw new Error(`Vercel AI Gateway took too long to complete the ${agent.name} review. Please try again.`);
     }
-    throw new Error("Could not connect to the Gemini API. Check the deployment's network and try again.");
+    throw new Error("Could not connect to Vercel AI Gateway. Check the deployment's network and try again.");
   }
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => null) as GeminiGenerateContentResponse | null;
+    const errorBody = await response.json().catch(() => null) as GatewayChatCompletionResponse | null;
     if (response.status === 401 || response.status === 403) {
-      throw new Error("Gemini rejected GEMINI_API_KEY. Check that the key is valid and Gemini API access is enabled.");
+      throw new Error("Vercel AI Gateway rejected the project OIDC token. Confirm this is a Vercel deployment with OIDC enabled.");
     }
     if (response.status === 429) {
-      throw new Error("Gemini rate limit or free-tier quota reached. Wait and retry, or check the project's limits in Google AI Studio.");
+      throw new Error("Vercel AI Gateway's free model is rate-limited or temporarily unavailable. Wait a little and try again.");
     }
     if (response.status === 404) {
-      throw new Error(`Gemini model "${model}" is unavailable. Check the GEMINI_MODEL setting.`);
+      throw new Error(`Vercel AI Gateway model "${gatewayModel}" is unavailable.`);
     }
-    throw new Error(`Gemini could not complete the ${agent.name} review (HTTP ${errorBody?.error?.code ?? response.status}).`);
-  }
-
-  const data = await response.json() as GeminiGenerateContentResponse;
-  const content = data.candidates?.[0]?.content?.parts
-    ?.flatMap((part) => typeof part.text === "string" ? [part.text] : [])
-    .join("\n");
-  if (!content?.trim()) {
-    const blockReason = data.promptFeedback?.blockReason;
+    const detail = errorBody?.error?.message?.trim();
     throw new Error(
-      blockReason
-        ? `Gemini blocked the ${agent.name} response (${blockReason}).`
-        : `Gemini returned an empty response for ${agent.name}.`,
+      detail
+        ? `Vercel AI Gateway could not complete the ${agent.name} review: ${detail}`
+        : `Vercel AI Gateway could not complete the ${agent.name} review (HTTP ${errorBody?.error?.code ?? response.status}).`,
     );
   }
-  return createAgentResult(agent, content);
+
+  const data = await response.json() as GatewayChatCompletionResponse;
+  return createAgentResult(agent, data.choices?.[0]?.message?.content);
 }
 
 async function requestAgentOutput(
   agent: (typeof aiResearchAgents)[number],
   task: string,
   context: string,
+  gatewayToken: string | null,
   isFinal = false,
 ): Promise<AiResearchAgentResult> {
   if (process.env.NODE_ENV === "production") {
-    return requestGeminiOutput(agent, task, context, isFinal);
+    if (!gatewayToken) {
+      throw new Error("Vercel AI Gateway authentication is unavailable. Deploy on Vercel with project OIDC enabled.");
+    }
+    return requestGatewayOutput(agent, task, context, isFinal, gatewayToken);
   }
   return requestOllamaOutput(agent, task, context, isFinal);
 }
@@ -298,10 +302,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Could not verify your sign-in. Please try again." }, { status: 503 });
   }
 
-  if (process.env.NODE_ENV === "production" && !process.env.GEMINI_API_KEY?.trim()) {
-    return Response.json({
-      error: "Gemini is not configured. Add GEMINI_API_KEY to the Vercel server environment and redeploy.",
-    }, { status: 503 });
+  let gatewayToken: string | null = null;
+  if (process.env.NODE_ENV === "production") {
+    try {
+      gatewayToken = await getVercelOidcToken();
+    } catch {
+      return Response.json({
+        error: "Vercel AI Gateway authentication is unavailable. Deploy on Vercel with project OIDC enabled.",
+      }, { status: 503 });
+    }
   }
 
   let marketSnapshot: MarketSnapshot | null = null;
@@ -336,6 +345,14 @@ export async function POST(request: Request) {
     observedYears: outlook?.observedYears ?? null,
     error: marketDataError ?? insufficientHistory,
   };
+  const curatedProfile = getCompanyProfile(symbol);
+  const company: AiResearchResponse["company"] = {
+    name: marketSnapshot?.companyName ?? null,
+    exchange: marketSnapshot?.exchange ?? null,
+    industry: curatedProfile?.industry ?? null,
+    businessDescription: curatedProfile?.position ?? null,
+    researchTopics: curatedProfile?.catalysts ?? null,
+  };
   const branches: AiResearchResponse["branches"] = [
     {
       id: "data-availability",
@@ -362,6 +379,25 @@ export async function POST(request: Request) {
   const sourceContext = JSON.stringify({
     symbol,
     source: "Yahoo Finance",
+    companyProfile: {
+      name: company.name,
+      nameSource: company.name ? "Yahoo Finance chart metadata" : null,
+      exchange: company.exchange,
+      curatedReference: curatedProfile
+        ? {
+            source: "Curated application reference; not current financial reporting",
+            industry: curatedProfile.industry,
+            businessDescription: curatedProfile.position,
+            researchTopics: curatedProfile.catalysts,
+          }
+        : null,
+    },
+    unavailableCompanyData: [
+      "current financial statements",
+      "valuation metrics",
+      "recent company news",
+      "current filing details",
+    ],
     quote: marketSnapshot
       ? { price: marketSnapshot.price, updatedAt: marketSnapshot.updatedAt }
       : { error: marketDataError },
@@ -384,16 +420,19 @@ export async function POST(request: Request) {
         getAgent("market-data"),
         "Interpret only the supplied quote and historical profile. If data is unavailable or limited, explain the limitation and withhold quantitative conclusions.",
         sourceContext,
+        gatewayToken,
       ),
       requestAgentOutput(
         getAgent("company-diligence"),
-        "The snapshot contains no current financial statements, valuation, or sourced company research. Give a short verification checklist for company, industry, earnings, balance-sheet, and valuation evidence; do not invent facts about this ticker.",
+        "Analyze the supplied Yahoo company name and curated business profile, if present. Explain the business and treat listed research topics as general factors to monitor, not verified current events. If no curated profile is supplied, say so and do not guess company facts. Never invent financial statements, valuation, earnings, recent news, or filings; identify them as unavailable and explain what current evidence should be checked.",
         sourceContext,
+        gatewayToken,
       ),
       requestAgentOutput(
         getAgent("risk-review"),
         "Treat supplied numeric metrics as authoritative. Explain measured risks and unknowns. Follow the selected risk-screen path; if data is insufficient, state that risk cannot be quantified.",
         sourceContext,
+        gatewayToken,
       ),
     ]);
 
@@ -408,13 +447,15 @@ export async function POST(request: Request) {
     });
     const synthesis = await requestAgentOutput(
       getAgent("research-synthesizer"),
-      "Synthesize the three specialist reviews into a concise, neutral research brief. Do not give a buy, sell, or hold recommendation.",
+      "Synthesize the company profile, historical market evidence, and three specialist reviews into a concise, neutral research brief. Keep curated business context separate from current financial evidence. Do not give a buy, sell, or hold recommendation.",
       synthesisContext,
+      gatewayToken,
       true,
     );
 
     const result: AiResearchResponse = {
       symbol,
+      company,
       marketData,
       branches,
       agents: [marketAnalysis, companyDiligence, riskReview, synthesis],

@@ -7,7 +7,7 @@ export const aiResearchAgents = [
   {
     id: "company-diligence",
     name: "Company Diligence Analyst",
-    role: "Identifies company and industry fundamentals that should be verified from current, reliable sources.",
+    role: "Analyzes supplied company context and identifies business drivers and current fundamentals that still need verification.",
   },
   {
     id: "risk-review",
@@ -40,6 +40,13 @@ export type AiResearchBranch = {
 
 export type AiResearchResponse = {
   symbol: string;
+  company: {
+    name: string | null;
+    exchange: string | null;
+    industry: string | null;
+    businessDescription: string | null;
+    researchTopics: string | null;
+  };
   marketData: {
     price: number | null;
     updatedAt: string | null;
