@@ -8,6 +8,8 @@ import {
 import { isSupabaseConfigured } from "../../../lib/supabase/env";
 import { createClient } from "../../../lib/supabase/server";
 
+export const maxDuration = 60;
+
 type YahooChartResponse = {
   chart?: {
     error?: { description?: string | null } | null;
@@ -35,6 +37,15 @@ type MarketSnapshot = {
 type OllamaChatResponse = {
   error?: string;
   message?: { content?: unknown };
+};
+
+type GeminiGenerateContentResponse = {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: unknown }> };
+    finishReason?: string;
+  }>;
+  error?: { code?: number; message?: string; status?: string };
+  promptFeedback?: { blockReason?: string };
 };
 
 async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
@@ -90,11 +101,25 @@ async function fetchMarketSnapshot(symbol: string): Promise<MarketSnapshot> {
   };
 }
 
-async function requestAgentOutput(
+function getAgentSystemPrompt(
+  agent: (typeof aiResearchAgents)[number],
+  task: string,
+): string {
+  return `You are ${agent.name}, one specialist in a stock research workflow. Your role: ${agent.role} ${task} Be concise, distinguish supplied evidence from uncertainty, do not claim to have browsed or verified sources, and do not give personalized financial advice or buy/sell instructions.`;
+}
+
+function createAgentResult(agent: (typeof aiResearchAgents)[number], content: unknown): AiResearchAgentResult {
+  if (typeof content !== "string" || content.trim().length === 0) {
+    throw new Error(`The AI model returned an empty response for ${agent.name}.`);
+  }
+  return { id: agent.id, name: agent.name, role: agent.role, content: content.trim() };
+}
+
+async function requestOllamaOutput(
   agent: (typeof aiResearchAgents)[number],
   task: string,
   context: string,
-  isFinal = false,
+  isFinal: boolean,
 ): Promise<AiResearchAgentResult> {
   const model = process.env.OLLAMA_MODEL || "llama3.2";
   let response: Response;
@@ -105,10 +130,7 @@ async function requestAgentOutput(
       body: JSON.stringify({
         model,
         messages: [
-          {
-            role: "system",
-            content: `You are ${agent.name}, one specialist in a stock research workflow. Your role: ${agent.role} ${task} Be concise, distinguish supplied evidence from uncertainty, do not claim to have browsed or verified sources, and do not give personalized financial advice or buy/sell instructions.`,
-          },
+          { role: "system", content: getAgentSystemPrompt(agent, task) },
           { role: "user", content: context },
         ],
         stream: false,
@@ -136,12 +158,89 @@ async function requestAgentOutput(
   }
 
   const data = await response.json() as OllamaChatResponse;
-  const content = data.message?.content;
-  if (typeof content !== "string" || content.trim().length === 0) {
-    throw new Error(`Ollama returned an empty response for ${agent.name}.`);
+  return createAgentResult(agent, data.message?.content);
+}
+
+async function requestGeminiOutput(
+  agent: (typeof aiResearchAgents)[number],
+  task: string,
+  context: string,
+  isFinal: boolean,
+): Promise<AiResearchAgentResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("Gemini is not configured. Add GEMINI_API_KEY to the Vercel server environment and redeploy.");
   }
 
-  return { id: agent.id, name: agent.name, role: agent.role, content: content.trim() };
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: getAgentSystemPrompt(agent, task) }] },
+          contents: [{ role: "user", parts: [{ text: context }] }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: isFinal ? 500 : 300,
+          },
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(`Gemini took too long to complete the ${agent.name} review. Please try again.`);
+    }
+    throw new Error("Could not connect to the Gemini API. Check the deployment's network and try again.");
+  }
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null) as GeminiGenerateContentResponse | null;
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Gemini rejected GEMINI_API_KEY. Check that the key is valid and Gemini API access is enabled.");
+    }
+    if (response.status === 429) {
+      throw new Error("Gemini rate limit or free-tier quota reached. Wait and retry, or check the project's limits in Google AI Studio.");
+    }
+    if (response.status === 404) {
+      throw new Error(`Gemini model "${model}" is unavailable. Check the GEMINI_MODEL setting.`);
+    }
+    throw new Error(`Gemini could not complete the ${agent.name} review (HTTP ${errorBody?.error?.code ?? response.status}).`);
+  }
+
+  const data = await response.json() as GeminiGenerateContentResponse;
+  const content = data.candidates?.[0]?.content?.parts
+    ?.flatMap((part) => typeof part.text === "string" ? [part.text] : [])
+    .join("\n");
+  if (!content?.trim()) {
+    const blockReason = data.promptFeedback?.blockReason;
+    throw new Error(
+      blockReason
+        ? `Gemini blocked the ${agent.name} response (${blockReason}).`
+        : `Gemini returned an empty response for ${agent.name}.`,
+    );
+  }
+  return createAgentResult(agent, content);
+}
+
+async function requestAgentOutput(
+  agent: (typeof aiResearchAgents)[number],
+  task: string,
+  context: string,
+  isFinal = false,
+): Promise<AiResearchAgentResult> {
+  if (process.env.NODE_ENV === "production") {
+    return requestGeminiOutput(agent, task, context, isFinal);
+  }
+  return requestOllamaOutput(agent, task, context, isFinal);
 }
 
 function getAgent(id: (typeof aiResearchAgents)[number]["id"]) {
@@ -199,9 +298,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "Could not verify your sign-in. Please try again." }, { status: 503 });
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !process.env.GEMINI_API_KEY?.trim()) {
     return Response.json({
-      error: "Local Ollama research is only available during local development. Run the app with npm run dev and keep Ollama running on this machine.",
+      error: "Gemini is not configured. Add GEMINI_API_KEY to the Vercel server environment and redeploy.",
     }, { status: 503 });
   }
 

@@ -81,7 +81,7 @@ export function AIResearchWorkflow() {
           />
           <button disabled={loading} type="submit">{loading ? "Running agents…" : "Run research workflow"}</button>
         </form>
-        <p className="ai-workflow-note">Requires sign-in and Ollama running locally with the configured model installed. Model responses are generated on demand and stay on this machine.</p>
+        <p className="ai-workflow-note">Requires sign-in. Local development uses Ollama; Vercel uses Gemini with a server-side API key. Gemini free-tier requests are sent to Google and may be used to improve its products.</p>
       </section>
 
       <section className="ai-agent-grid" aria-label="Research agents">
